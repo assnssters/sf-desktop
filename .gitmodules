@@ -1,0 +1,20 @@
+[submodule "upstream/plasma-desktop"]
+	path = upstream/plasma-desktop
+	url = https://github.com/KDE/plasma-desktop.git
+	shallow = true
+[submodule "upstream/plasma-workspace"]
+	path = upstream/plasma-workspace
+	url = https://github.com/KDE/plasma-workspace.git
+	shallow = true
+[submodule "upstream/breeze"]
+	path = upstream/breeze
+	url = https://github.com/KDE/breeze.git
+	shallow = true
+[submodule "upstream/kwin"]
+	path = upstream/kwin
+	url = https://github.com/KDE/kwin.git
+	shallow = true
+[submodule "upstream/libplasma"]
+	path = upstream/libplasma
+	url = https://github.com/KDE/libplasma.git
+	shallow = true
