@@ -76,7 +76,10 @@ int run_client(Client app) {
                               (const uint8_t *)(canvas.px+y*canvas.w));
             }
             xcb_copy_area(c,back,win,gc,0,0,0,0,canvas.w,canvas.h);
-            xcb_flush(c);
+            if (xcb_flush(c)<=0) break;
+            /* XCB may read and queue input while flushing a large image.
+             * Drain that queue before sleeping on the socket again. */
+            continue;
         }
         if (poll(&fd,1,app.interval)<0) break;
     }
