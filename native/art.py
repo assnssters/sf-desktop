@@ -68,37 +68,13 @@ def icon(name):
     if name=='apps':
         for x,y,w,color in ((18,5,28,'#8ff5ee'),(12,19,28,'#60c9ff'),(6,33,18,'#9c99ff')):
             d.polygon(xy((x,y,x+w,y,x+w-6,y+10,x-6,y+10)),fill=color)
-    elif name in ('files','explorer'):
+    elif name=='files':
         box((1,6,21,38),4,'#519cff')
         box((1,11,47,43),5,'#347de0')
         box((5,14,43,34),3,'#e8faff')
-        box((1,17,47,44),5,'#65d0ff' if name=='files' else '#ffe694')
-        box((1,20,47,44),5,'#46aff8' if name=='files' else '#ffba44')
+        box((1,17,47,44),5,'#65d0ff')
+        box((1,20,47,44),5,'#46aff8')
         box((16,22,32,25),1.5,'#e8faff')
-    elif name=='regedit':
-        for x,y in ((12,36),(24,30),(36,24),(12,22),(24,16),(12,8)):
-            for face,color in [((0,-7,6,-4,0,0,-6,-4),'#87edf3'),
-                               ((-6,-4,0,0,0,7,-6,4),'#20acda'),((0,0,6,-4,6,4,0,7),'#285ed5')]:
-                d.polygon(xy(tuple(a+(x if i%2==0 else y) for i,a in enumerate(face))),fill=color)
-    elif name=='taskmgr':
-        box((1,5,47,43),5,'#387bdf')
-        box((4,9,44,39),3,'#e4f6ff')
-        for x in (14,24,34):
-            line((x,9,x,39),1,'#c0dfea')
-        line((5,30,12,25,17,28,24,14,29,28,34,22,43,23),3,'#078d8c')
-    elif name=='calc':
-        box((6,1,42,47),6,'#354879')
-        box((10,6,38,16),2,'#aff4ef')
-        for x in (10,20,30):
-            for y in (20,29,38):
-                box((x,y,x+7,y+5),1.5,'#ffb854' if x==30 else '#e1eaff')
-    elif name=='notes':
-        tile((255,226,114),(255,170,43))
-        box((9,10,39,40),4,'#fffef5')
-        for x in (16,24,32):
-            box((x-1.3,7,x+1.3,13),1.3,'#ab6b13')
-        for y in (19,25,31):
-            box((14,y,26 if y==31 else 34,y+2),1,'#e4b559')
     elif name=='clock':
         tile((92,154,255),(47,71,226))
         circle(24,24,18,'#fafbff')
@@ -111,10 +87,10 @@ def icon(name):
         tile((60,221,195),(0,155,143))
         for i,h in enumerate((12,23,17,28)):
             box((9+8*i,37-h,14.5+8*i,37),2.5,'#d1ffed' if i%2==0 else 'white')
-    elif name in ('terminal','cmd'):
-        box((1,4,47,44),5,'#8795bd' if name=='terminal' else '#4699fa')
-        box((3,10,45,42),4,'#18192b' if name=='terminal' else '#122d66')
-        line((13,17,20,24,13,31),3,'#77ebcd' if name=='terminal' else 'white')
+    elif name=='terminal':
+        box((1,4,47,44),5,'#8795bd')
+        box((3,10,45,42),4,'#18192b')
+        line((13,17,20,24,13,31),3,'#77ebcd')
         box((23,29,35,32),1.5,'#dcd8ff')
     elif name=='settings':
         tile((152,174,212),(73,90,130))
@@ -153,7 +129,7 @@ def icon(name):
 
 
 def images():
-    names=['clock','memory','notes','files','terminal','cmd','taskmgr','regedit','explorer','calc',
+    names=['clock','memory','files','terminal',
            'settings','apps','desktop','mark','cursor','doc','wifi','search','exit']
     with (out/'icons.h').open('w') as f:
         f.write('enum Sprite {'+','.join('IC_'+name.upper() for name in names)+'};\n')

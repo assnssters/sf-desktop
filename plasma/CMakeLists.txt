@@ -18,7 +18,7 @@ include(ECMQmlModule)
 include(ECMQtDeclareLoggingCategory)
 include(FeatureSummary)
 find_package(Qt6 6.10 CONFIG REQUIRED COMPONENTS Core DBus GuiPrivate Quick Widgets WaylandClient WaylandClientPrivate)
-find_package(KF6 6.22 REQUIRED COMPONENTS Config CoreAddons Crash DBusAddons GlobalAccel GuiAddons I18n
+find_package(KF6 6.22 REQUIRED COMPONENTS Completion Config CoreAddons Crash DBusAddons GlobalAccel GuiAddons I18n
     KIO Notifications Package Service Solid StatusNotifierItem Svg WidgetsAddons WindowSystem XmlGui)
 find_package(Plasma 6.6.7 REQUIRED)
 find_package(PlasmaQuick 6.6.7 REQUIRED)
@@ -35,8 +35,8 @@ find_package(XCB MODULE REQUIRED COMPONENTS XCB RANDR)
 find_package(ICU REQUIRED COMPONENTS i18n uc)
 find_package(X11 REQUIRED COMPONENTS Xdamage Xtst)
 set(SCREEN_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH "SF display ABI")
-add_executable(sf-display display.c windows.c)
-target_link_libraries(sf-display PRIVATE X11::X11 X11::Xdamage X11::Xtst)
+add_executable(sf-display display.c windows.cpp)
+target_link_libraries(sf-display PRIVATE X11::X11 X11::Xdamage X11::Xtst Qt6::Widgets KF6::Completion KF6::WidgetsAddons)
 target_include_directories(sf-display PRIVATE "${SCREEN_INCLUDE}")
 install(TARGETS sf-display DESTINATION ${KDE_INSTALL_BINDIR})
 
@@ -54,10 +54,10 @@ function(sf_source root path)
             string(REPLACE "\${CMAKE_SOURCE_DIR}/kcms" "${desktop}/kcms" contents "${contents}")
         elseif(file STREQUAL "applets/kickoff/main.xml")
             string(REPLACE "preferred://browser,org.kde.kontact.desktop,systemsettings.desktop,org.kde.dolphin.desktop,org.kde.discover.desktop"
-                "sf-files.desktop,sf-terminal.desktop,sf-notes.desktop,sf-taskmgr.desktop,sf-calc.desktop" contents "${contents}")
+                "sf-files.desktop,sf-terminal.desktop,sf-clock.desktop" contents "${contents}")
         elseif(file STREQUAL "applets/taskmanager/main.xml")
             string(REPLACE "applications:systemsettings.desktop,applications:org.kde.discover.desktop,preferred://filemanager,preferred://browser"
-                "applications:sf-files.desktop,applications:sf-terminal.desktop,applications:sf-notes.desktop" contents "${contents}")
+                "applications:sf-files.desktop,applications:sf-terminal.desktop" contents "${contents}")
         elseif(file STREQUAL "shell/main.cpp")
             string(REPLACE "    SoftwareRendererNotifier::notifyIfRelevant();"
                 "    if (!qEnvironmentVariableIsSet(\"SF_DISPLAY\")) {\n        SoftwareRendererNotifier::notifyIfRelevant();\n    }" contents "${contents}")

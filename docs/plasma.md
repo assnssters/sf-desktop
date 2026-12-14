@@ -2,8 +2,6 @@
 
 **English** · [Tiếng Việt](plasma.vi.md) · [Source revisions](upstream.md)
 
-![SFOS running Bash, xclock from Ubuntu and Win32 Notes under KWin](plasma-apps.png)
-
 ## Build and boot
 
 Use an Ubuntu 26.04 x86-64 host with the [SF Kernel build tools](https://github.com/assnssters/sf-kernel#build-and-boot) and an [SFOS 1.1 filesystem](https://github.com/assnssters/sfos/releases/tag/v1.1.0). Run the following commands from the **sf-kernel** checkout. Install the additional packages on the host. SFOS itself uses Ubuntu 24.04.
@@ -22,12 +20,10 @@ The first build copies the SFOS filesystem to `state/plasma/rootfs.ext4`, adds 7
 
 ## Use the desktop
 
-- Click **Kickoff** and type `calc`. Press Enter and type `6*7` followed by Enter. **Alt+F4** closes the window. **Alt+Tab** switches windows.
+- Open **Kickoff** to launch Files, Terminal or Clock. Click an active task to minimize it and click again to restore it. **Alt+F4** closes the window. **Alt+Tab** switches windows.
 - Open **Terminal** from the panel. Run `uname -a` and `stty size`, maximize the window and repeat `stty size`. With the default layout the grid grows from 18×80 to 35×138. To try Ubuntu's `xclock`, install `x11-apps` with APT and run `xclock &` in Terminal.
-- Click **Notes**, type a line and press **Ctrl+S**. In Bash, read it with `cat /root/Documents/Notes.txt`. Click the active task to minimize it and click again to restore it.
+- To include your own x64 application, pass `WIN_APPS=/path/to/program.exe` to `make plasma-gui` or `make raw DESKTOP=plasma`. Run it from `/Windows/Apps/` in Terminal. `WINDOWS=off` omits the Windows runtime.
 - **Alt+Esc** ends the session. Use `exit` on tty1 to flush the disk and shut down. To run the native Wayland Memory client, start `/.sfgui/xstart` from the text console after leaving Plasma.
-
-![Kickoff search result and Win32 Calculator showing 42](plasma-calculator.png)
 
 ## What runs in the guest
 
@@ -35,14 +31,16 @@ The first build copies the SFOS filesystem to `state/plasma/rootfs.ext4`, adds 7
 
 [Staging](../plasma/stage.py) installs the built components alongside distribution libraries and plugins under `/opt/plasma` with their own ELF loader and library search path. The tested host provided Qt 6.10.2, KDE Frameworks 6.24, KWin X11 6.6.4 and Breeze 6.6.5. Existing X11 and D-Bus files on the SFOS volume take precedence over staged copies.
 
-[xstart](../plasma/xstart) starts a session bus, Xvfb, the shortcut and activity daemons, and KWin. It waits for an activity ID before starting `plasmashell`. [sf-display](../plasma/display.c) presents Xvfb's shared XWD framebuffer on SF video and forwards input via XTest. [The Win32 bridge](../plasma/windows.c) exposes each client as an X11 window. KWin supplies window frames, focus and placement. Matching `WM_CLASS` and desktop entries let the panel group running clients with their launchers.
+[xstart](../plasma/xstart) starts a session bus, Xvfb, the shortcut and activity daemons, and KWin. It waits for an activity ID before starting `plasmashell`. [sf-display](../plasma/display.c) presents Xvfb's shared XWD framebuffer on SF video and forwards input via XTest. The [Win32 bridge](../plasma/windows.cpp) creates Qt Widgets under KWin, including KDE's `KLineEdit` and standard dialog actions. `BUTTON`, single-line `EDIT`, `STATIC` and common `MessageBox` button sets use the session's font, icons and style. Applications receive UTF-16 text and `WM_COMMAND` notifications. The bridge supports up to 32 controls per process and 511 UTF-16 code units per control.
 
 This is a single-user X11 session with Qt Quick software rendering. GPU compositing, a Plasma Wayland session, desktop portals and the system session manager are unavailable. Use Alt+Esc and tty1 for logout and power off. The native desktop provides the separate [Wayland protocol subset](https://github.com/assnssters/sf-kernel/blob/main/docs/desktop.md#implementation-and-limits).
 
-## Check a fresh image
+## Single-drive image
 
 ```sh
-make test-plasma PLASMA_DIR=build/plasma-test SFOS_FS=/path/to/sfos-v1.1.0-amd64.ext4.gz
+make -j4 raw DESKTOP=plasma WINDOWS=win64 SFOS_FS=/path/to/sfos-v1.1.0-amd64.ext4.gz
+make raw-usb DESKTOP=plasma SF_GUI=1
+make raw-run DESKTOP=plasma SF_GUI=1
 ```
 
-The QMP test boots a snapshot, drives the PS/2 keyboard and mouse, checks the VGA image and reads back the saved note and PTY size. It restarts Plasma and checks shutdown. Look in `build/plasma.log` and `build/plasma-*.png`. This test expects the default panel and a fresh home directory.
+The build stages a fresh SFOS copy in `state/raw/sfos-plasma.img`. The two launch commands use the same writable image as USB and IDE respectively. Shut down before switching. Set `RAW_IMAGE` on all commands to choose another path. Boot requires x86-64 legacy BIOS with EDD.

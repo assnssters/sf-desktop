@@ -10,12 +10,12 @@
 
 enum Popup popup;
 static Rect panel,apps,pager,network,calendar,show,menus[NETWORK+1];
-static const int pinned[]={IC_FILES,IC_NOTES,IC_CLOCK,IC_MEMORY,IC_TERMINAL,IC_SETTINGS};
+static const int pinned[]={IC_FILES,IC_CLOCK,IC_MEMORY,IC_TERMINAL,IC_SETTINGS};
 static int tasks[IC_SETTINGS+1],task_count;
-static const int catalog[]={IC_FILES,IC_TERMINAL,IC_NOTES,IC_SETTINGS,IC_CLOCK,IC_MEMORY,IC_CALC,IC_CMD,IC_EXPLORER,IC_TASKMGR,IC_REGEDIT};
-static const char *const keywords[]={"time","ram performance","text editor notepad","folders","bash linux","cmd console windows",
-    "processes taskmgr windows","regedit windows","folders windows","calc math","appearance wallpaper display resolution scale effects"};
-static const char *const categories[]={"All applications","Utilities","System","Windows"};
+static const int catalog[]={IC_FILES,IC_TERMINAL,IC_SETTINGS,IC_CLOCK,IC_MEMORY};
+static const char *const keywords[]={"time","ram performance","folders","bash linux console",
+    "appearance wallpaper display resolution scale effects"};
+static const char *const categories[]={"All applications","Utilities","System"};
 static const SfDisplayInfo modes[]={{800,600},{1024,768},{1280,720},{1280,800},{1360,768},{1440,900},{1600,900},{1920,1080}};
 static const char *const wallpapers[]={"Nuvole","Mountain","Coast"};
 static char query[32];
@@ -25,11 +25,6 @@ static bool twelve,bad_mode;
 static void layout(void) {
     int w=screen.w,y=screen.h-82,b=y-14;
     memcpy(tasks,pinned,sizeof(pinned)); task_count=COUNT(pinned);
-    for (int app=IC_CMD;app<IC_SETTINGS;app++) {
-        for (int i=0;i<count;i++) if (local(stack[i]) && stack[i]->app==app) {
-            tasks[task_count++]=app; break;
-        }
-    }
     panel=(Rect){14,y,w-28,66}; apps=(Rect){24,y+8,w>=980?154:50,50};
     pager=(Rect){apps.x+apps.w+16,y+11,86,44};
     network=(Rect){w-270,y+11,42,44}; calendar=(Rect){w-224,y+8,134,50}; show=(Rect){w-80,y+11,42,44};
@@ -189,9 +184,8 @@ static int matches(int *results) {
         int app=catalog[i];
         if (*query) {
             if (!strcasestr(names[app],query) && !strcasestr(keywords[app],query)) continue;
-        } else if (category==1 && app!=IC_FILES && app!=IC_CLOCK && app!=IC_NOTES && app!=IC_CALC) continue;
-        else if (category==2 && app!=IC_SETTINGS && app!=IC_TERMINAL && app!=IC_MEMORY && app!=IC_TASKMGR) continue;
-        else if (category==3 && (app<IC_CMD || app>IC_CALC) && app!=IC_NOTES) continue;
+        } else if (category==1 && app!=IC_FILES && app!=IC_CLOCK) continue;
+        else if (category==2 && app!=IC_SETTINGS && app!=IC_TERMINAL && app!=IC_MEMORY) continue;
         results[n++]=app;
     }
     return n;
@@ -229,7 +223,7 @@ static void launcher(void) {
         int app=results[i];
         if (i==selected || inside(r)) rounded(screen,r.x,r.y,r.w,r.h,9,i==selected?0xdcecff:0xe7edf8,256);
         sprite(screen,r.x+33,r.y+12-(effects && inside(r)?3:0),app,40);
-        centered(screen,r.x+53,r.y+60,app==IC_CMD?"Command":names[app],SMALL,INK);
+        centered(screen,r.x+53,r.y+60,names[app],SMALL,INK);
         if (running(app)) rounded(screen,r.x+80,r.y+12,7,7,3,0x3276cf,256);
     }
     box(screen,x+1,y+375,606,1,RULE);
@@ -241,14 +235,14 @@ static void launcher(void) {
     if (slide) { slide/=2; dirty=true; }
 }
 void shortcuts(bool click) {
-    static const int icons[]={IC_FILES,IC_TERMINAL,IC_CMD,IC_SETTINGS};
+    static const int icons[]={IC_FILES,IC_TERMINAL,IC_SETTINGS};
     for (unsigned i=0;i<COUNT(icons);i++) {
         int app=icons[i],y=18+88*i;
         Rect r={3,y,66,78};
         if (click) { if (inside(r)) choose(app); continue; }
         if (popup==NONE && inside(r)) rounded(screen,r.x,r.y,r.w,r.h,7,0xa8dcff,80);
         sprite(screen,16,y+6,app,40);
-        const char *text=app==IC_CMD?"cmd.exe":names[app];
+        const char *text=names[app];
         centered(screen,37,y+54,text,CAPTION,0x11152b);
         centered(screen,36,y+53,text,CAPTION,PAPER);
     }

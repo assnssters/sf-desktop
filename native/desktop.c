@@ -22,11 +22,8 @@
 Canvas screen={NULL,SF_WIDTH,SF_HEIGHT};
 uint32_t *sky;
 const char *const backend[]={"X11","Wayland","Win32"};
-const char *const names[]={"Clock","Memory","Notes","Files","Terminal","Command Prompt","Task Manager",
-                          "Registry Editor","Explorer","Calculator","Settings"};
-static const char *const apps[]={"/.sfgui/clock","/.sfgui/memory","/.sfgui/notes.exe","/.sfgui/files","/.sfgui/terminal",
-                               "/.sfgui/terminal","/Windows/System32/taskmgr.exe","/Windows/System32/regedit.exe",
-                               "/Windows/System32/explorer.exe","/Windows/System32/calc.exe"};
+const char *const names[]={"Clock","Memory","Files","Terminal","Settings"};
+static const char *const apps[]={"/.sfgui/clock","/.sfgui/memory","/.sfgui/files","/.sfgui/terminal"};
 View *stack[MAX_VIEWS];
 int count,mx=516,my=654,workspace,wallpaper;
 static View *drag,*grab;
@@ -85,7 +82,7 @@ void present(View *v) {
         bool bundled=(unsigned)v->app<COUNT(apps);
         if (bundled) starting[v->app]=0;
         if (v->x==-1 && v->y==-1) {
-            static const int positions[][2]={{72,60},{72,326},{516,138},{213,116},{44,40}};
+            static const int positions[][2]={{72,60},{72,326},{394,116},{44,40}};
             bool preset=(unsigned)v->app<COUNT(positions);
             v->x=preset?positions[v->app][0]:(screen.w-v->w)/2;
             v->y=preset?positions[v->app][1]:(BOTTOM-v->h-BAR)/2;
@@ -204,14 +201,13 @@ static bool reap(void) {
 }
 static void launch(int i) {
     if ((unsigned)i>=COUNT(apps) || starting[i]) return;
-    char *option=i==IC_CMD?"--cmd":i>=IC_TASKMGR?"/gui":NULL;
-    starting[i]=spawn((char *[]){(char *)apps[i],option,NULL});
+    starting[i]=spawn((char *[]){(char *)apps[i],NULL});
 }
 void activate(int app,bool toggle) {
-    if ((app==IC_TERMINAL || app==IC_CMD) && !toggle) { launch(app); return; }
+    if (app==IC_TERMINAL && !toggle) { launch(app); return; }
     for (int i=count-1;i>=0;i--) {
         View *v=stack[i];
-        if (!v->mapped || v->app!=app || (!local(v) && app!=IC_NOTES)) continue;
+        if (!v->mapped || v->app!=app || !local(v)) continue;
         if (toggle && focus()==v) v->hidden=true;
         else { workspace=v->workspace; raise_view(v); }
         dirty=true; return;
@@ -313,7 +309,7 @@ static void input(SfInput ev) {
     if (ev.code==42 || ev.code==54 || (ev.code&127)==29 || (ev.code&127)==56) return;
     if (panel_key(ev)) return;
     View *v=focus();
-    if (ev.y && ev.code==1 && (!v || (v->app!=IC_TERMINAL && v->app!=IC_CMD) || (ev.mods&4))) { end_session(); return; }
+    if (ev.y && ev.code==1 && (!v || v->app!=IC_TERMINAL || (ev.mods&4))) { end_session(); return; }
     if (ev.mods&4) {
         if (!ev.y) return;
         if (ev.code==20 && (ev.mods&2)) launch(IC_TERMINAL);

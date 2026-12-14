@@ -21,7 +21,7 @@ static char path[64],pending[8192];
 static size_t queued;
 static int rows=ROWS,cols=COLS;
 static pid_t child;
-static bool visible=true,failed,cmd;
+static bool visible=true,failed;
 
 static VTermColor color(unsigned rgb) {
     VTermColor c;
@@ -67,7 +67,7 @@ static void paint(Canvas c) {
     box(c,0,y,c.w,FOOTER,0x24253b);
     box(c,0,y,c.w,1,0x353752);
     rounded(c,17,y+13,7,7,3,CURSOR,256);
-    label(c,33,y+8,cmd?"cmd.exe":"Bash",BOLD,FG,105);
+    label(c,33,y+8,"Bash",BOLD,FG,105);
     label(c,108,y+9,path,SMALL,0xb9bad6,c.w);
     char text[64];
     snprintf(text,sizeof(text),"%d columns    %d rows",cols,rows);
@@ -151,8 +151,7 @@ static int start(void) {
         setenv("TERM","xterm-256color",1);
         setenv("HISTFILE","/dev/null",1);
         setenv("PS1","\\[\\e[1;32m\\]root@sf\\[\\e[0m\\] \\[\\e[1;34m\\]\\w\\[\\e[0m\\] # ",1);
-        if (cmd) execl("/Windows/System32/cmd.exe","cmd.exe",NULL);
-        else execl("/bin/bash","bash","--noprofile","--norc","-i",NULL);
+        execl("/bin/bash","bash","--noprofile","--norc","-i",NULL);
         perror("terminal"); _exit(127);
     }
     close(slave);
@@ -169,8 +168,7 @@ static void stop(void) {
     kill(child,SIGKILL);
     while (waitpid(child,NULL,0)<0 && errno==EINTR) {}
 }
-int main(int argc,char **argv) {
-    cmd=argc==2 && !strcmp(argv[1],"--cmd");
+int main(void) {
     if (start()<0) { perror("terminal"); return 1; }
     vt=vterm_new(rows,cols);
     if (!vt) { stop(); return 1; }
@@ -190,7 +188,7 @@ int main(int argc,char **argv) {
         vterm_state_set_palette_color(vterm_obtain_state(vt),i,&c);
     }
     vterm_state_set_bold_highbright(vterm_obtain_state(vt),1);
-    int rc=run_client((Client){cmd?"Command Prompt":"Terminal",cmd?"sf-cmd":"sf-terminal",
+    int rc=run_client((Client){"Terminal","sf-terminal",
                               WIDTH,HEIGHT,250,paint,input,&master,dispatch});
     stop(); vterm_free(vt);
     return rc || failed;

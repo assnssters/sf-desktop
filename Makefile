@@ -6,15 +6,15 @@ SCREEN_INCLUDE := .
 KERNEL ?= ../sf-kernel
 include native/desktop.mk
 
-.PHONY: all clean test run sources
+.PHONY: all clean run sources
 all: $(SCREEN)
 clean:
 	rm -rf build
 sources:
 	git submodule update --init --depth 1 --jobs 4
-test run:
+run:
 	cmp screen.h $(KERNEL)/include/screen.h
-	$(MAKE) -C $(KERNEL) DESKTOP_SRC=$(abspath native) $(if $(filter test,$@),test-screen,shell-gui)
+	$(MAKE) -C $(KERNEL) DESKTOP_SRC=$(abspath native) shell-gui
 
 PLASMA_BUILD ?= build/plasma
 PLASMA_DIST ?= $(PLASMA_BUILD)/dist

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-#include <X11/Xlib.h>
-void sync_windows(Display *d);
+#ifdef __cplusplus
+extern "C" {
+#endif
+void sync_windows(void);
+void process_windows(void);
 void close_windows(void);
-void window_event(Display *d,XEvent *event);
+#ifdef __cplusplus
+}
+#endif

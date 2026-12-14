@@ -123,13 +123,7 @@ apps.mkdir(parents=True, exist_ok=True)
 for app, title, icon, command in [
         ('files', 'Files', 'system-file-manager', '/.sfgui/files'),
         ('terminal', 'Terminal', 'utilities-terminal', '/.sfgui/terminal'),
-        ('cmd', 'Command Prompt', 'utilities-terminal', '/.sfgui/terminal --cmd'),
-        ('clock', 'Clock', 'preferences-system-time', '/.sfgui/clock'),
-        ('notes', 'Notes', 'accessories-text-editor', '/.sfgui/notes.exe'),
-        ('regedit', 'Registry Editor', 'preferences-system', '/.sfgui/winpanel.exe regedit.exe'),
-        ('explorer', 'Explorer', 'folder', '/.sfgui/winpanel.exe explorer.exe'),
-        ('taskmgr', 'Task Manager', 'utilities-system-monitor', '/.sfgui/winpanel.exe taskmgr.exe'),
-        ('calc', 'Calculator', 'accessories-calculator', '/.sfgui/winpanel.exe calc.exe')]:
+        ('clock', 'Clock', 'preferences-system-time', '/.sfgui/clock')]:
     (apps / f'sf-{app}.desktop').write_text(f'''[Desktop Entry]
 Type=Application
 Name={title}

@@ -56,7 +56,9 @@ int main(int argc,char **argv) {
     XSync(d,False);
     signal(SIGINT,stop);
     signal(SIGTERM,stop);
-    if (ioctl(0,SF_DISPLAY_OPEN,0) || ioctl(0,SF_DISPLAY_MODE,&mode)) { perror("sf-display: mode"); return 1; }
+    if (ioctl(0,SF_DISPLAY_OPEN,0) || ioctl(0,SF_DISPLAY_MODE,&mode) || ioctl(0,SF_DISPLAY_WIDGETS,0)) {
+        perror("sf-display: mode"); return 1;
+    }
     fprintf(stderr,"[sf-display] X11 %ux%u\n",mode.width,mode.height);
     struct pollfd x={ConnectionNumber(d),POLLIN,0};
     int redraw=1,buttons=0,changed=1;
@@ -85,7 +87,8 @@ int main(int argc,char **argv) {
                 redraw=changed=1;
             } else if (input.type==SF_WINDOWS) changed=1;
         }
-        if (changed) { sync_windows(d); changed=0; }
+        if (changed) { sync_windows(); changed=0; }
+        process_windows();
         if (dx || dy) XTestFakeRelativeMotionEvent(d,dx,dy,CurrentTime);
         while (XPending(d)) {
             XEvent event;
@@ -93,7 +96,7 @@ int main(int argc,char **argv) {
             if (event.type==damage_event+XDamageNotify) {
                 XDamageSubtract(d,damage,None,None);
                 redraw=1;
-            } else window_event(d,&event);
+            }
         }
         XFlush(d);
         if (redraw) {
