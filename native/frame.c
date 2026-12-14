@@ -2,12 +2,13 @@
 #include "shell.h"
 
 Rect bounds(View *v) {
-    if (v->maximized) return (Rect){12,TOP,SF_WIDTH-24,BOTTOM-TOP};
+    if (v->maximized) return (Rect){12,TOP,screen.w-24,BOTTOM-TOP};
     return (Rect){v->x,v->y,max(154,v->normal_w),v->normal_h+BAR};
 }
 
 /* Shadow falloff computed only outside the opaque part of the window. */
 void shadow(Rect r,int radius,bool active) {
+    if (!effects) return;
     int spread=active?26:19;
     int x0=r.x+radius,y0=r.y+radius+7,x1=r.x+r.w-radius-1,y1=r.y+r.h-radius+6;
     int reach=radius+spread;
@@ -72,15 +73,15 @@ void draw_frame(View *v,bool active) {
     title_bar(v,r,active);
     if (!v->pixels) { text_window(v,r); return; }
     y+=BAR; h-=BAR;
-    for (int j=0;j<h && y+j<SF_HEIGHT;j++) {
+    for (int j=0;j<h && y+j<screen.h;j++) {
         int inset=0;
         if (j>=h-13) {
             int dy=2*(j-h+13)+1;
             while (inset<13 && coverage(25-2*inset,dy,13)<128) inset++;
         }
         uint32_t *src=v->pixels+(j*v->h/h)*v->w;
-        if (v->w==w && x>=0 && x+w<=SF_WIDTH)
-            memcpy(screen.px+(y+j)*SF_WIDTH+x+inset,src+inset,(w-inset*2)*4);
+        if (v->w==w && x>=0 && x+w<=screen.w)
+            memcpy(screen.px+(y+j)*screen.w+x+inset,src+inset,(w-inset*2)*4);
         else for (int i=inset;i<w-inset;i++) dot(screen,x+i,y+j,src[i*v->w/w]);
     }
 }

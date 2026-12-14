@@ -5,7 +5,7 @@
 
 #define BAR SF_TITLE_HEIGHT
 #define TOP 12
-#define BOTTOM (SF_HEIGHT-94)
+#define BOTTOM (screen.h-94)
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 enum Backend { X11, WAYLAND, WIN32 };
 typedef struct View {
@@ -32,3 +32,4 @@ int wayland_dispatch(void);
 void wayland_stop(void);
 void wayland_focus(View *);
 void wayland_leave(void);
+void wayland_resize(void);

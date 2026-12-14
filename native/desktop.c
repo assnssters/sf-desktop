@@ -22,8 +22,11 @@
 Canvas screen={NULL,SF_WIDTH,SF_HEIGHT};
 uint32_t *sky;
 const char *const backend[]={"X11","Wayland","Win32"};
-const char *const names[]={"Clock","Memory","Notes","Files","Terminal"};
-static const char *const apps[]={"/.sfgui/clock","/.sfgui/memory","/.sfgui/notes.exe","/.sfgui/files","/.sfgui/terminal"};
+const char *const names[]={"Clock","Memory","Notes","Files","Terminal","Command Prompt","Task Manager",
+                          "Registry Editor","Explorer","Calculator","Settings"};
+static const char *const apps[]={"/.sfgui/clock","/.sfgui/memory","/.sfgui/notes.exe","/.sfgui/files","/.sfgui/terminal",
+                               "/.sfgui/terminal","/Windows/System32/taskmgr.exe","/Windows/System32/regedit.exe",
+                               "/Windows/System32/explorer.exe","/Windows/System32/calc.exe"};
 View *stack[MAX_VIEWS];
 int count,mx=516,my=654,workspace,wallpaper;
 static View *drag,*grab;
@@ -83,14 +86,18 @@ void present(View *v) {
         if (bundled) starting[v->app]=0;
         if (v->x==-1 && v->y==-1) {
             static const int positions[][2]={{72,60},{72,326},{516,138},{213,116},{44,40}};
-            v->x=bundled?positions[v->app][0]:(SF_WIDTH-v->w)/2;
-            v->y=bundled?positions[v->app][1]:(BOTTOM-v->h-BAR)/2;
+            bool preset=(unsigned)v->app<COUNT(positions);
+            v->x=preset?positions[v->app][0]:(screen.w-v->w)/2;
+            v->y=preset?positions[v->app][1]:(BOTTOM-v->h-BAR)/2;
+            if (preset && v->app!=IC_TERMINAL) {
+                v->x+=max(0,(screen.w-SF_WIDTH)/2); v->y+=max(0,(screen.h-SF_HEIGHT)/2);
+            }
             for (int i=0;i<count;i++) if (stack[i]!=v && stack[i]->workspace==v->workspace && stack[i]->app==v->app) {
                 if (v->app==IC_TERMINAL && v->x==44) { v->x=246; v->y=240; }
                 else { v->x+=24; v->y+=24; }
             }
         }
-        v->x=clamp(v->x,0,max(0,SF_WIDTH-v->w));
+        v->x=clamp(v->x,0,max(0,screen.w-v->w));
         v->y=clamp(v->y,TOP,max(TOP,BOTTOM-v->h-BAR));
         printf("[sfscreen] %s mapped %s %dx%d\n",backend[v->kind],v->title,v->w,v->h);
         raise_view(v);
@@ -133,9 +140,9 @@ static void windows(void) {
         for (int j=0;j<count;j++) if (stack[j]->kind==WIN32 && stack[j]->id==w->id) v=stack[j];
         if (!v) {
             v=create(WIN32,NULL,win_event); if (!v) continue;
-            v->id=w->id; v->w=clamp(w->w,160,SF_WIDTH); v->h=clamp(w->h,120,SF_HEIGHT)-BAR;
-            if (w->x<SF_WIDTH) v->x=w->x;
-            if (w->y<SF_HEIGHT) v->y=w->y;
+            v->id=w->id; v->w=clamp(w->w,160,SF_MAX_WIDTH); v->h=clamp(w->h,120,SF_MAX_HEIGHT)-BAR;
+            if (w->x<(unsigned)screen.w) v->x=w->x;
+            if (w->y<(unsigned)screen.h) v->y=w->y;
         }
         if (v->revision!=w->revision) {
             if (w->revision) {
@@ -155,13 +162,13 @@ static void windows(void) {
     }
 }
 static void render(void) {
-    memcpy(screen.px,sky+FRAME*wallpaper,FRAME*4);
+    paint_wallpaper();
+    shortcuts(false);
     View *active=focus();
     for (int i=0;i<count;i++) if (local(stack[i]) && !stack[i]->hidden) draw_frame(stack[i],stack[i]==active);
     draw_panel();
     sprite(screen,mx-2,my-1,IC_CURSOR,20);
-    if (ioctl(0,SF_DISPLAY_FLIP,screen.px)<0) { perror("display"); quit=1; }
-    dirty=false;
+    if (flip()<0) { perror("display"); quit=1; }
 }
 static pid_t spawn(char *const args[]) {
     unsigned slot=0;
@@ -196,10 +203,12 @@ static bool reap(void) {
     return pid==0;
 }
 static void launch(int i) {
-    if (!starting[i]) starting[i]=spawn((char *[]){(char *)apps[i],NULL});
+    if ((unsigned)i>=COUNT(apps) || starting[i]) return;
+    char *option=i==IC_CMD?"--cmd":i>=IC_TASKMGR?"/gui":NULL;
+    starting[i]=spawn((char *[]){(char *)apps[i],option,NULL});
 }
 void activate(int app,bool toggle) {
-    if (app==IC_TERMINAL && !toggle) { launch(app); return; }
+    if ((app==IC_TERMINAL || app==IC_CMD) && !toggle) { launch(app); return; }
     for (int i=count-1;i>=0;i--) {
         View *v=stack[i];
         if (!v->mapped || v->app!=app || (!local(v) && app!=IC_NOTES)) continue;
@@ -260,11 +269,14 @@ static void send_pointer(View *v,Rect r,bool button) {
     v->send(v,(SfInput){button?BUTTON:MOTION,buttons&1,x*v->w/r.w,y*v->h/(r.h-BAR),0});
 }
 static void pointer(SfInput ev) {
-    mx=clamp(mx+ev.x,0,SF_WIDTH-1); my=clamp(my+ev.y,0,SF_HEIGHT-1); dirty=true;
+    static int frac_x,frac_y;
+    frac_x+=ev.x*100; frac_y+=ev.y*100;
+    mx=clamp(mx+frac_x/scale,0,screen.w-1); my=clamp(my+frac_y/scale,0,screen.h-1); dirty=true;
+    frac_x%=scale; frac_y%=scale;
     bool down=(ev.code&1) && !(buttons&1),up=!(ev.code&1) && (buttons&1);
     buttons=ev.code;
     if (drag) {
-        drag->x=clamp(mx-grab_x,0,max(0,SF_WIDTH-bounds(drag).w));
+        drag->x=clamp(mx-grab_x,0,max(0,screen.w-bounds(drag).w));
         drag->y=clamp(my-grab_y,TOP,BOTTOM-BAR);
         if (up) drag=NULL;
         return;
@@ -291,6 +303,7 @@ static void pointer(SfInput ev) {
         }
         return;
     }
+    if (down) shortcuts(true);
     wayland_leave();
 }
 static void input(SfInput ev) {
@@ -299,7 +312,7 @@ static void input(SfInput ev) {
     if (ev.type==SF_MOUSE) { pointer(ev); return; }
     if (panel_key(ev)) return;
     View *v=focus();
-    if (ev.y && ev.code==1 && (!v || v->app!=IC_TERMINAL || (ev.mods&4))) { end_session(); return; }
+    if (ev.y && ev.code==1 && (!v || (v->app!=IC_TERMINAL && v->app!=IC_CMD) || (ev.mods&4))) { end_session(); return; }
     if (ev.mods&4) {
         if (!ev.y) return;
         if (ev.code==20 && (ev.mods&2)) launch(IC_TERMINAL);
@@ -323,11 +336,15 @@ int main(int argc,char **argv) {
     setenv("DISPLAY",":0",1); setenv("XDG_RUNTIME_DIR","/tmp",1); setenv("WAYLAND_DISPLAY","wayland-0",1);
     int fd=open("/.sfgui/sky.rgb",O_RDONLY|O_CLOEXEC);
     sky=mmap(NULL,WALLPAPERS*FRAME*4,PROT_READ,MAP_PRIVATE,fd,0); close(fd);
-    screen.px=malloc(SF_WIDTH*SF_HEIGHT*4);
-    if (sky==MAP_FAILED || !screen.px || x11_start() || wayland_start()) { perror("sfscreen"); return 1; }
-    puts("[sfscreen] DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 1024x768");
-    if (argc<2) for (int i=0;i<3;i++) launch(i);
-    else if (strcmp(argv[1],"--empty")) spawn(argv+1);
+    int first=read_settings(argc,argv);
+    if (first<0) {
+        fputs("xstart [--resolution WxH] [--scale 100|125|150|175|200] [--no-effects] [--empty|APP ...]\n",stderr);
+        ioctl(0,SF_DISPLAY_CLOSE,0); return 2;
+    }
+    if (sky==MAP_FAILED || x11_start() || wayland_start()) { perror("sfscreen"); return 1; }
+    printf("[sfscreen] DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 %dx%d\n",screen.w,screen.h);
+    if (argc==first) for (int i=0;i<3;i++) launch(i);
+    else if (strcmp(argv[first],"--empty")) spawn(argv+first);
     time_t minute=0;
     while (!quit) {
         SfInput event;
@@ -336,7 +353,7 @@ int main(int argc,char **argv) {
         if (wayland_dispatch()<0 && errno!=EINTR) { perror("Wayland"); return 1; }
         reap();
         if (minute!=time(NULL)/60) { minute=time(NULL)/60; dirty=true; }
-        if (dirty) { wayland_focus(popup==NONE?focus():NULL); render(); }
+        if (dirty) { dirty=false; wayland_focus(popup==NONE?focus():NULL); render(); }
     }
     for (int i=count-1;i>=0;i--) stack[i]->send(stack[i],(SfInput){.type=CLOSE});
     /* Flush close events before tearing down either socket. Reap programs

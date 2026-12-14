@@ -3,8 +3,7 @@
 #include "screen.h"
 
 enum { CAP=4096 };
-static uint32_t pixels[SF_WIDTH*SF_HEIGHT];
-static Canvas page={pixels,434,346};
+static Canvas page={NULL,434,346};
 static int visible_rows(void) { return max(1,(page.h-119)/28); }
 static Rect save_button(void) { return (Rect){page.w-94,14,72,33}; }
 static char note[CAP+1];
@@ -17,9 +16,17 @@ static void log_message(const char *text) {
     DWORD n; WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),text,lstrlenA(text),&n,NULL);
 }
 static void load(void) {
+    static WCHAR custom[192],temp_path[192];
     ram=GetFileAttributesW(L"Z:\\.sfroot")==INVALID_FILE_ATTRIBUTES;
     file=ram?L"Z:\\tmp\\Notes.txt":L"C:\\Users\\root\\Documents\\Notes.txt";
     temp=ram?L"Z:\\tmp\\.sf-notes.tmp":L"C:\\Users\\root\\Documents\\.sf-notes.tmp";
+    DWORD len=GetEnvironmentVariableW(L"SF_NOTEPAD_FILE",custom,192);
+    if (len) {
+        if (len>=184) { readonly=TRUE; status="Path too long"; return; }
+        for (DWORD i=0;i<len;i++) temp_path[i]=custom[i];
+        for (DWORD i=0;i<8;i++) temp_path[len+i]=L".sf-tmp"[i];
+        file=custom; temp=temp_path;
+    }
     HANDLE in=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     if (in==INVALID_HANDLE_VALUE) {
         if (GetLastError()!=ERROR_FILE_NOT_FOUND) { readonly=TRUE; status="Cannot open note"; }
@@ -83,7 +90,11 @@ static void paint(HWND h) {
     int caret=layout();
     box(page,0,0,W,H,0xfffcf5);
     box(page,0,0,W,61,0xfff5d9);
-    label(page,24,17,"Notes.txt",HEADING,0x543a1c,W);
+    char path[512];
+    if (!WideCharToMultiByte(CP_UTF8,0,file,-1,path,sizeof(path),NULL,NULL)) path[0]=0;
+    char *name=path;
+    for (char *s=path;*s;s++) if (*s=='\\' || *s=='/') name=s+1;
+    label(page,24,17,name,HEADING,0x543a1c,W-105);
     rounded(page,save.x,save.y,save.w,save.h,10,0xffc44f,256);
     centered(page,W-58,22,"Save",BOLD,0x4b3207);
     for (int row=first;row<first+visible_rows();row++) {
@@ -102,7 +113,7 @@ static void paint(HWND h) {
     right(page,W-24,H-32,status?status:changed?"Unsaved changes":"New note",SMALL,SECONDARY);
     BITMAPINFO info={.bmiHeader={.biSize=sizeof(BITMAPINFOHEADER),.biWidth=W,.biHeight=-H,
                      .biPlanes=1,.biBitCount=32,.biCompression=BI_RGB}};
-    if (SetDIBitsToDevice(dc,0,0,W,H,0,0,0,H,pixels,&info,DIB_RGB_COLORS)!=H) {
+    if (SetDIBitsToDevice(dc,0,0,W,H,0,0,0,H,page.px,&info,DIB_RGB_COLORS)!=H) {
         log_message("[notes] SetDIBitsToDevice failed\n"); ExitProcess(3);
     }
     EndPaint(h,&paint);
@@ -110,7 +121,10 @@ static void paint(HWND h) {
 static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM arg) {
     if (msg==WM_SIZE && key!=SIZE_MINIMIZED) {
         RECT r;
-        if (GetClientRect(h,&r) && r.right>=160 && r.bottom>=120 && r.right<=SF_WIDTH && r.bottom<=SF_HEIGHT) {
+        if (GetClientRect(h,&r) && r.right>=160 && r.bottom>=120 && r.right<=SF_MAX_WIDTH && r.bottom<=SF_MAX_HEIGHT) {
+            void *next=HeapReAlloc(GetProcessHeap(),0,page.px,r.right*r.bottom*4);
+            if (!next) return 0;
+            page.px=next;
             page.w=r.right; page.h=r.bottom;
             InvalidateRect(h,NULL,FALSE);
         }
@@ -147,6 +161,8 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM key,LPARAM arg) {
     return DefWindowProcA(h,msg,key,arg);
 }
 void start(void) {
+    page.px=HeapAlloc(GetProcessHeap(),0,page.w*page.h*4);
+    if (!page.px) ExitProcess(1);
     load();
     WNDCLASSA cls={.lpfnWndProc=proc,.lpszClassName="SFNotes"};
     if (!RegisterClassA(&cls)) ExitProcess(1);

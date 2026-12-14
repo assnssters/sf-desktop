@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <wayland-client.h>
 #include "draw.h"
+#include "screen.h"
 #include "xdg-client.h"
 
 enum { W=396,H=248,SAMPLES=60 };
@@ -28,7 +29,7 @@ static void removed(void *data,struct wl_registry *r,uint32_t id) {}
 static void ping(void *data,struct xdg_wm_base *s,uint32_t serial) { xdg_wm_base_pong(s,serial); }
 static void ack(void *data,struct xdg_surface *s,uint32_t seq) { xdg_surface_ack_configure(s,seq); configured=true; }
 static void size(void *data,struct xdg_toplevel *t,int w,int h,struct wl_array *states) {
-    width=w>=W && w<=1024?w:W; height=h>=H && h<=768?h:H; update=true;
+    width=w>=W && w<=SF_MAX_WIDTH?w:W; height=h>=H && h<=SF_MAX_HEIGHT?h:H; update=true;
 }
 static void quit(void *data,struct xdg_toplevel *t) { closed=true; }
 static void release(void *data,struct wl_buffer *b) { busy=false; }

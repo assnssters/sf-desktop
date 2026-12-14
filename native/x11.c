@@ -58,8 +58,8 @@ static void setup(Client *c,unsigned slot) {
             .bitmap_format_scanline_unit=32,.bitmap_format_scanline_pad=32,.min_keycode=8,.max_keycode=255},
         .vendor={'s','f','s','c','r','e','e','n'},.format={.depth=24,.bits_per_pixel=32,.scanline_pad=32},
         .screen={.root=ROOT,.default_colormap=CMAP,.white_pixel=0xffffff,
-            .width_in_pixels=SF_WIDTH,.height_in_pixels=SF_HEIGHT,.width_in_millimeters=271,
-            .height_in_millimeters=203,.min_installed_maps=1,.max_installed_maps=1,
+            .width_in_pixels=screen.w,.height_in_pixels=screen.h,.width_in_millimeters=screen.w*254/960,
+            .height_in_millimeters=screen.h*254/960,.min_installed_maps=1,.max_installed_maps=1,
             .root_visual=VISUAL,.root_depth=24,.allowed_depths_len=1},
         .depth={.depth=24,.visuals_len=1},
         .visual={.visual_id=VISUAL,._class=XCB_VISUAL_CLASS_TRUE_COLOR,.bits_per_rgb_value=8,
@@ -159,7 +159,7 @@ static void request(Client *c,unsigned size) {
         xcb_create_window_request_t *r=(void *)p;
         REQUIRE(size>=sizeof(*r) && size==sizeof(*r)+4*__builtin_popcount(r->value_mask));
         if (v || !id || id==ROOT || id==c->back.id || r->parent!=ROOT || !r->width || !r->height ||
-            r->width>SF_WIDTH || r->height>SF_HEIGHT) return error(c,XCB_MATCH,id);
+            r->width>SF_MAX_WIDTH || r->height>SF_MAX_HEIGHT) return error(c,XCB_MATCH,id);
         v=create(X11,c,send_event);
         if (!v) return error(c,XCB_ALLOC,id);
         v->id=id; v->w=r->width; v->h=r->height;
@@ -215,7 +215,7 @@ static void request(Client *c,unsigned size) {
         REQUIRE(size==sizeof(*r));
         if (!id || id==ROOT || own || c->back.pixels) return error(c,XCB_ID_CHOICE,id);
         if ((r->drawable!=ROOT && (!v || v->id!=r->drawable)) || r->depth!=24 || !r->width || !r->height ||
-            r->width>SF_WIDTH || r->height>SF_HEIGHT) return error(c,XCB_MATCH,id);
+            r->width>SF_MAX_WIDTH || r->height>SF_MAX_HEIGHT) return error(c,XCB_MATCH,id);
         c->back=(View){.id=id,.w=r->width,.h=r->height,.pixels=calloc(r->width*r->height,4)};
         if (!c->back.pixels) return error(c,XCB_ALLOC,id);
         return;
@@ -269,7 +269,7 @@ static void request(Client *c,unsigned size) {
         if (!own && id!=ROOT) return error(c,XCB_WINDOW,id);
         if (p[0]==XCB_GET_GEOMETRY) {
             reply.geometry.depth=24; reply.geometry.root=ROOT;
-            reply.geometry.width=own?v->w:SF_WIDTH; reply.geometry.height=own?v->h:SF_HEIGHT;
+            reply.geometry.width=own?v->w:screen.w; reply.geometry.height=own?v->h:screen.h;
             if (own) { reply.geometry.x=bounds(v).x; reply.geometry.y=bounds(v).y+BAR; }
         } else if (p[0]==XCB_QUERY_TREE) {
             reply.tree.root=ROOT; reply.tree.parent=own?ROOT:0;

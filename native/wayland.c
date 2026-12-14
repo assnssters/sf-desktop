@@ -9,7 +9,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <wayland-server.h>
-#include "desktop.h"
+#include "shell.h"
 #include "xdg-server.h"
 
 typedef struct wl_resource Resource;
@@ -26,7 +26,7 @@ typedef struct Surface {
 static struct wl_display *display;
 static struct wl_event_source *listener_source;
 static int server;
-static struct wl_list pointers,keyboards;
+static struct wl_list pointers,keyboards,outputs;
 static Surface *hover,*keyboard;
 static uint32_t now(void) {
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
@@ -106,12 +106,20 @@ static void bind_seat(Client *c,void *data,uint32_t version,uint32_t id) {
     wl_seat_send_capabilities(r,WL_SEAT_CAPABILITY_KEYBOARD|WL_SEAT_CAPABILITY_POINTER);
     if (version>=2) wl_seat_send_name(r,"seat0");
 }
+static void send_mode(Resource *r) {
+    wl_output_send_geometry(r,0,0,screen.w*254/960,screen.h*254/960,WL_OUTPUT_SUBPIXEL_UNKNOWN,"SF","VBE",WL_OUTPUT_TRANSFORM_NORMAL);
+    wl_output_send_mode(r,WL_OUTPUT_MODE_CURRENT|WL_OUTPUT_MODE_PREFERRED,screen.w,screen.h,60000);
+    if (wl_resource_get_version(r)>=2) { wl_output_send_scale(r,1); wl_output_send_done(r); }
+}
+void wayland_resize(void) {
+    Resource *r;
+    if (display) wl_resource_for_each(r,&outputs) send_mode(r);
+}
 static void bind_output(Client *c,void *data,uint32_t version,uint32_t id) {
-    Resource *r=make(c,&wl_output_interface,version,id,NULL,NULL,NULL);
+    Resource *r=make(c,&wl_output_interface,version,id,NULL,NULL,unlink_resource);
     if (!r) return;
-    wl_output_send_geometry(r,0,0,271,203,WL_OUTPUT_SUBPIXEL_UNKNOWN,"SF","VBE",WL_OUTPUT_TRANSFORM_NORMAL);
-    wl_output_send_mode(r,WL_OUTPUT_MODE_CURRENT|WL_OUTPUT_MODE_PREFERRED,SF_WIDTH,SF_HEIGHT,60000);
-    if (version>=2) { wl_output_send_scale(r,1); wl_output_send_done(r); }
+    wl_list_insert(&outputs,wl_resource_get_link(r));
+    send_mode(r);
 }
 
 /* The resource may be destroyed before commit. Never retain a dangling
@@ -144,7 +152,7 @@ static void commit(Client *c,Resource *r) {
     Surface *s=wl_resource_get_user_data(r);
     View *v=s->view;
     if (s->top && !s->serial && s->xdg) {
-        if (v->maximized) configure(s,SF_WIDTH-24,BOTTOM-TOP-BAR);
+        if (v->maximized) configure(s,screen.w-24,BOTTOM-TOP-BAR);
         else configure(s,0,0);
     }
     if (s->attached && !s->pending) { v->mapped=false; dirty=true; }
@@ -152,8 +160,8 @@ static void commit(Client *c,Resource *r) {
         struct wl_shm_buffer *b=wl_shm_buffer_get(s->pending);
         if (!b) { wl_client_post_implementation_error(c,"Expected wl_shm"); return; }
         int w=wl_shm_buffer_get_width(b),h=wl_shm_buffer_get_height(b),stride=wl_shm_buffer_get_stride(b);
-        if (w<1 || h<1 || w>SF_WIDTH || h>SF_HEIGHT || stride<w*4 || wl_shm_buffer_get_format(b)>1) {
-            wl_client_post_implementation_error(c,"Expected XRGB or ARGB up to 1024x768"); return;
+        if (w<1 || h<1 || w>SF_MAX_WIDTH || h>SF_MAX_HEIGHT || stride<w*4 || wl_shm_buffer_get_format(b)>1) {
+            wl_client_post_implementation_error(c,"Invalid XRGB or ARGB buffer"); return;
         }
         if (s->top) {
             if (!s->configured) { wl_resource_post_error(s->xdg,XDG_SURFACE_ERROR_UNCONFIGURED_BUFFER,"Missing ack"); return; }
@@ -245,8 +253,8 @@ static void ack(Client *c,Resource *r,uint32_t serial) {
     }
     wl_resource_post_error(r,XDG_SURFACE_ERROR_INVALID_SERIAL,"Invalid configure");
 }
-static void popup(Client *c,Resource *r,uint32_t id,Resource *parent,Resource *positioner) { unsupported(c,r,id); }
-static const struct xdg_surface_interface xdg_impl={.destroy=release,.get_toplevel=toplevel,.get_popup=popup,
+static void get_popup(Client *c,Resource *r,uint32_t id,Resource *parent,Resource *positioner) { unsupported(c,r,id); }
+static const struct xdg_surface_interface xdg_impl={.destroy=release,.get_toplevel=toplevel,.get_popup=get_popup,
     .set_window_geometry=rect,.ack_configure=ack};
 static void xdg(Client *c,Resource *r,uint32_t id,Resource *surface) {
     Surface *s=wl_resource_get_user_data(surface);
@@ -264,7 +272,7 @@ static int accept_client(int fd,uint32_t mask,void *data) {
     return 0;
 }
 int wayland_start(void) {
-    wl_list_init(&pointers); wl_list_init(&keyboards);
+    wl_list_init(&pointers); wl_list_init(&keyboards); wl_list_init(&outputs);
     display=wl_display_create();
     if (!display || wl_display_init_shm(display)<0 ||
         !wl_global_create(display,&wl_compositor_interface,1,NULL,bind_compositor) ||

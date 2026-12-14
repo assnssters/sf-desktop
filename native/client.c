@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "client.h"
+#include "screen.h"
 
 static xcb_atom_t atom(xcb_connection_t *c,const char *name) {
     xcb_intern_atom_reply_t *r=xcb_intern_atom_reply(c,xcb_intern_atom(c,0,strlen(name),name),NULL);
@@ -61,7 +62,7 @@ int run_client(Client app) {
             if (type==XCB_CONFIGURE_NOTIFY) {
                 xcb_configure_notify_event_t *conf=(void *)e;
                 if (conf->width>=app.width && conf->height>=app.height &&
-                    conf->width<=s->width_in_pixels && conf->height<=s->height_in_pixels) {
+                    conf->width<=SF_MAX_WIDTH && conf->height<=SF_MAX_HEIGHT) {
                     uint32_t *pixels=realloc(canvas.px,conf->width*conf->height*4);
                     if (!pixels) { free(e); goto done; }
                     free(previous); previous=NULL;
