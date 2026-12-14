@@ -115,5 +115,5 @@ static void paint(Canvas c) {
 int main(void) {
     browse(places[0]);
     if (!*path) browse("/");
-    return run_client((Client){"Files",598,394,-1,paint,input,NULL,NULL});
+    return run_client((Client){"Files","sf-files",598,394,-1,paint,input,NULL,NULL});
 }

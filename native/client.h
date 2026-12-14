@@ -6,7 +6,7 @@
 #include "draw.h"
 
 typedef struct {
-    const char *title;
+    const char *title,*app_id;
     int width,height,interval;
     void (*paint)(Canvas);
     bool (*input)(int x,int y,int key,unsigned state);

@@ -53,4 +53,4 @@ static bool input(int x,int y,int key,unsigned state) {
     else ampm=!ampm;
     return true;
 }
-int main(void) { return run_client((Client){"Clock",396,202,140,paint,input,NULL,NULL}); }
+int main(void) { return run_client((Client){"Clock","sf-clock",396,202,140,paint,input,NULL,NULL}); }

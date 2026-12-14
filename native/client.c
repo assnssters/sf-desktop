@@ -30,6 +30,10 @@ int run_client(Client app) {
     xcb_create_window(c,24,win,s->root,0,0,app.width,app.height,0,XCB_WINDOW_CLASS_INPUT_OUTPUT,
                       s->root_visual,XCB_CW_EVENT_MASK,&events);
     xcb_change_property(c,XCB_PROP_MODE_REPLACE,win,XCB_ATOM_WM_NAME,XCB_ATOM_STRING,8,strlen(app.title),app.title);
+    char cls[64];
+    int length=snprintf(cls,sizeof(cls),"%s%c%s",app.app_id,0,app.app_id);
+    if (length>0 && (size_t)length<sizeof(cls))
+        xcb_change_property(c,XCB_PROP_MODE_REPLACE,win,XCB_ATOM_WM_CLASS,XCB_ATOM_STRING,8,length+1,cls);
     xcb_atom_t protocols=atom(c,"WM_PROTOCOLS"),close=atom(c,"WM_DELETE_WINDOW");
     xcb_change_property(c,XCB_PROP_MODE_REPLACE,win,protocols,XCB_ATOM_ATOM,32,1,&close);
     xcb_gcontext_t gc=xcb_generate_id(c);

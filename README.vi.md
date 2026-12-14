@@ -2,13 +2,17 @@
 
 [English](README.md) · **Tiếng Việt** · [SF Kernel](https://github.com/assnssters/sf-kernel)
 
-SF Desktop chạy ứng dụng X11, Wayland và Windows trong cùng một phiên đồ họa. Gõ `xstart` ở Bash trong cửa sổ QEMU để mở Clock, Memory và Notes. Menu **Applications** chia ứng dụng thành các nhóm Utilities, System và Windows. Ô tìm kiếm tra cứu trên tất cả các nhóm.
+SF Desktop biên dịch **KDE Plasma 6.6.7** cho SFOS từ [mã nguồn KDE đã ghim](docs/upstream.md). Plasma hiển thị desktop, panel, Kickoff, thanh tác vụ và đồng hồ. KWin quản lý cả cửa sổ X11 của Linux và Win32 của SF. Ảnh bên dưới chụp trong máy ảo SFOS ở 1280×800.
+
+![Kickoff của KDE Plasma với năm ứng dụng SFOS yêu thích trong QEMU](docs/plasma-kickoff.png)
+
+Cài các gói trên Ubuntu theo [hướng dẫn biên dịch Plasma](docs/plasma.vi.md). Từ thư mục SF Kernel, chạy `make plasma-gui SFOS_FS=/path/to/sfos.ext4.gz`, rồi gõ `xstart` tại `sfos#`. Bấm biểu tượng menu và gõ `calc` để mở Calculator. Nhấn **Alt+Esc** để trở về Bash.
+
+## Desktop native trong QEMU
+
+Ảnh Bash ngoại tuyến và SFOS tiêu chuẩn dùng `sfscreen`. Phiên này chạy chung ứng dụng X11, Wayland và Windows. Các phím tắt bên dưới dành cho desktop native. Trên ổ Plasma, gõ `/.sfgui/xstart` ở console để mở phiên này.
 
 ![SFOS trong QEMU sau khi lưu tệp bằng Notes](docs/desktop.png)
-
-Chương trình `sfscreen` được viết bằng C cho SF Kernel. Thanh tác vụ, menu ứng dụng và cách quản lý cửa sổ dựa trên [KDE Plasma 6.6.7](docs/upstream.md). Kho này ghim mã nguồn của năm dự án KDE để tham khảo và phát triển. Bản chạy trên SF dùng [mã C trong native](native/) và không cần cài Qt hay KWin trong máy ảo.
-
-## Chạy trong QEMU
 
 Cài [các gói dùng để biên dịch SF Kernel](https://github.com/assnssters/sf-kernel/blob/main/README.vi.md#biên-dịch-và-chạy-thử) trên Linux x86-64, bao gồm `libvterm-dev`, `fonts-dejavu-mono` và `x11proto-dev`. Đặt `sf-kernel` và `sf-desktop` cạnh nhau rồi chạy hai lệnh sau từ thư mục `sf-desktop`.
 
@@ -33,7 +37,7 @@ Gõ `xstart` ở dấu nhắc `sf#`. Dùng `xstart --empty` để hiện thanh t
 
 Bấm biểu tượng trên thanh tác vụ để mở, chọn hoặc thu nhỏ ứng dụng. Các tiện ích Windows đang chạy trên desktop hiện tại xuất hiện bên cạnh Settings. Bấm biểu tượng mạng để xem IPv4 của `sf0`. Bấm giờ để xem lịch theo UTC.
 
-![Menu ứng dụng trên SFOS](docs/launcher.png)
+![Menu ứng dụng và ô tìm kiếm của desktop native trong QEMU](docs/launcher.png)
 
 ## Màn hình và giao diện
 

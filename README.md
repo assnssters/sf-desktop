@@ -2,13 +2,17 @@
 
 **English** · [Tiếng Việt](README.vi.md) · [SF Kernel](https://github.com/assnssters/sf-kernel)
 
-SF Desktop runs X11, Wayland and Windows applications together on SF Kernel. Type `xstart` in a graphical QEMU console to open Clock, Memory and Notes. The **Applications** menu groups programs under Utilities, System and Windows. Use the search box to find a program in any group.
+SF Desktop builds **KDE Plasma 6.6.7** for SFOS from the [pinned KDE sources](docs/upstream.md). Plasma draws the desktop, panel, Kickoff, task manager and clock. KWin manages both Linux X11 and SF Win32 windows. The screenshot below comes from an SFOS guest at 1280×800.
+
+![KDE Plasma Kickoff with five SFOS favorites in QEMU](docs/plasma-kickoff.png)
+
+Follow the [Plasma build guide](docs/plasma.md) to install the Ubuntu build dependencies. From the SF Kernel checkout, run `make plasma-gui SFOS_FS=/path/to/sfos.ext4.gz`, then type `xstart` at `sfos#`. Click the launcher and type `calc` to open Calculator. **Alt+Esc** returns to Bash.
+
+## Native desktop in QEMU
+
+The offline Bash image and standard SFOS boot use `sfscreen`. This session runs X11, Wayland and Windows applications together. The controls below apply to the native desktop. On a Plasma image, use `/.sfgui/xstart` from the text console to start it.
 
 ![SFOS in QEMU with Clock, Memory and a saved Win32 note](docs/desktop.png)
-
-The shell runs as a native C program named `sfscreen`. Its panel, launcher and workspace controls draw on [KDE Plasma 6.6.7](docs/upstream.md). The repository pins five KDE source trees for development. The SF build uses the port in [native](native/) and runs without Qt or a separate KWin process.
-
-## Run in QEMU
 
 Install the [SF Kernel build dependencies](https://github.com/assnssters/sf-kernel#build-and-boot) on x86-64 Linux, including `libvterm-dev`, `fonts-dejavu-mono` and `x11proto-dev`. With both repositories in the same parent directory, run these commands from `sf-desktop`.
 
@@ -33,7 +37,7 @@ At `sf#`, enter `xstart`. Use `xstart --empty` for the panel and shortcuts, or `
 
 Click a task button to launch, focus or minimize an application. Running Windows tools appear next to Settings on the current workspace. The network indicator reports the IPv4 address of `sf0`. Click the time to open the UTC calendar.
 
-![Application launcher on SFOS](docs/launcher.png)
+![Native application menu and search in QEMU](docs/launcher.png)
 
 ## Display and appearance
 

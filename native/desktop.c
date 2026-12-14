@@ -310,6 +310,7 @@ static void input(SfInput ev) {
     if (ev.type==SF_REPAINT) { dirty=true; return; }
     if (ev.type==SF_WINDOWS) { windows(); return; }
     if (ev.type==SF_MOUSE) { pointer(ev); return; }
+    if (ev.code==42 || ev.code==54 || (ev.code&127)==29 || (ev.code&127)==56) return;
     if (panel_key(ev)) return;
     View *v=focus();
     if (ev.y && ev.code==1 && (!v || (v->app!=IC_TERMINAL && v->app!=IC_CMD) || (ev.mods&4))) { end_session(); return; }

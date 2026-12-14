@@ -190,7 +190,8 @@ int main(int argc,char **argv) {
         vterm_state_set_palette_color(vterm_obtain_state(vt),i,&c);
     }
     vterm_state_set_bold_highbright(vterm_obtain_state(vt),1);
-    int rc=run_client((Client){cmd?"Command Prompt":"Terminal",WIDTH,HEIGHT,250,paint,input,&master,dispatch});
+    int rc=run_client((Client){cmd?"Command Prompt":"Terminal",cmd?"sf-cmd":"sf-terminal",
+                              WIDTH,HEIGHT,250,paint,input,&master,dispatch});
     stop(); vterm_free(vt);
     return rc || failed;
 }

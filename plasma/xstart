@@ -1,0 +1,77 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -eu
+resolution=1280x800
+if [ "${1-}" = --resolution ]; then
+    resolution=${2-}
+    shift 2
+fi
+case "$resolution" in
+    *[!0-9x]*|*x*x*|x*|*x) exit 2 ;;
+    *x*) width=${resolution%x*} height=${resolution#*x} ;;
+    *) exit 2 ;;
+esac
+if [ "$width" -lt 800 ] || [ "$width" -gt 1920 ] || [ $((width%8)) != 0 ] ||
+   [ "$height" -lt 600 ] || [ "$height" -gt 1080 ]; then
+    echo 'xstart requires 800x600 to 1920x1080 with a width divisible by eight' >&2
+    exit 2
+fi
+if [ "$#" -gt 0 ]; then
+    echo 'Usage: xstart [--resolution WxH]' >&2
+    exit 2
+fi
+export PATH=/opt/plasma/bin:$PATH LC_ALL=C.UTF-8 LANG=C.UTF-8
+export DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/sf-plasma XDG_SESSION_TYPE=x11
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export XDG_CURRENT_DESKTOP=KDE XDG_MENU_PREFIX=plasma- KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
+export XDG_DATA_DIRS=/opt/plasma/share:/usr/local/share:/usr/share
+export FONTCONFIG_FILE=/opt/plasma/fonts.conf
+export QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=kde QT_PLUGIN_PATH=/opt/plasma/plugins QML_IMPORT_PATH=/opt/plasma/qml
+export QT_QUICK_BACKEND=software KWIN_COMPOSE=N QT_XCB_GL_INTEGRATION=none QT_X11_NO_MITSHM=1
+export SF_DISPLAY=1 MALLOC_ARENA_MAX=1 QV4_FORCE_INTERPRETER=1 QML_DISABLE_DISK_CACHE=1
+unset WAYLAND_DISPLAY
+mkdir -p "$HOME/Desktop"
+mkdir -m 700 "$XDG_RUNTIME_DIR" || { echo 'A Plasma session is already running' >&2; exit 1; }
+children=
+cleanup() {
+    trap - EXIT HUP INT TERM
+    for pid in $children; do kill "$pid" 2>/dev/null || true; done
+    sleep 1
+    for pid in $children; do kill -KILL "$pid" 2>/dev/null || true; done
+    wait || true
+    rm -rf -- "$XDG_RUNTIME_DIR"
+    echo '[plasma] session ended'
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+echo "[plasma] Starting KDE Plasma on $resolution. Alt+Esc returns to Bash."
+dbus-daemon --session --nofork --address="$DBUS_SESSION_BUS_ADDRESS" &
+children=$!
+Xvfb "$DISPLAY" -fbdir "$XDG_RUNTIME_DIR" -nolock -nolisten tcp -screen 0 "${resolution}x24" -dpi 96 -noreset -extension GLX -extension MIT-SHM &
+children="$! $children"
+ready=false
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    if xwininfo -root >/dev/null 2>&1 && dbus-send --session --print-reply --reply-timeout=1000 \
+        --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames >/dev/null 2>&1; then ready=true; break; fi
+    sleep 1
+done
+if ! "$ready"; then echo 'xstart: X11 or D-Bus failed to start' >&2; exit 1; fi
+for program in kglobalacceld kactivitymanagerd kwin_x11; do
+    "$program" &
+    children="$! $children"
+done
+# The first layout and Kickoff favorites belong to the current activity.
+# Wait for the real ID before plasmashell creates its containments.
+ready=false
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if dbus-send --session --print-reply --reply-timeout=2000 --dest=org.kde.ActivityManager \
+        /ActivityManager/Activities org.kde.ActivityManager.Activities.CurrentActivity 2>/dev/null | grep -q 'string "........-'; then
+        ready=true
+        break
+    fi
+    sleep 1
+done
+if ! "$ready"; then echo 'xstart: Activity Manager failed to start' >&2; exit 1; fi
+plasmashell -n &
+children="$! $children"
+sf-display "$XDG_RUNTIME_DIR/Xvfb_screen0"
