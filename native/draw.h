@@ -4,7 +4,7 @@
 #include "glyphs.h"
 #include "icons.h"
 
-enum Font { SMALL, BOLD, BODY, TITLE, HERO, MEDIUM, CAPTION, HEADING };
+enum Font { SMALL, BOLD, BODY, TITLE, HERO, MEDIUM, CAPTION, HEADING, MONO, MONO_BOLD };
 enum Color { PAPER=0xfdfdff, INK=0x202239, SECONDARY=0x686c85, RULE=0xe9e9f3, VIOLET=0x6649df,
              LILAC=0xefecff, MINT=0x0a9484, AMBER=0xe69a28 };
 typedef struct { int x,y,w,h; } Rect;
@@ -68,6 +68,12 @@ static inline void line(Canvas c,int x,int y,int x1,int y1,uint32_t color) {
     int n=max(max(x1-x,x-x1),max(y-y1,y1-y))+1;
     for (int i=0;i<=n;i++) dot(c,x+(x1-x)*i/n,y+(y1-y)*i/n,color);
 }
+static inline const struct Glyph *codepoint(uint32_t k,int font) {
+    if (k>=32 && k<=126) return &glyphs[font][k-32];
+    if (font!=TITLE && font!=HERO) for (unsigned i=0;i<sizeof(extra)/sizeof(*extra);i++)
+        if (k==extra[i]) return &glyphs[font][95+i];
+    return &glyphs[font]['?'-32];
+}
 static inline const struct Glyph *next_glyph(const char **text,int font) {
     const unsigned char *p=(const unsigned char *)*text;
     unsigned k=*p++;
@@ -77,10 +83,7 @@ static inline const struct Glyph *next_glyph(const char **text,int font) {
         while (n-->0 && (*p&192)==128) k=(k<<6)|(*p++&63);
     }
     *text=(const char *)p;
-    if (k>=32 && k<=126) return &glyphs[font][k-32];
-    if (font!=TITLE && font!=HERO) for (unsigned i=0;i<sizeof(extra)/sizeof(*extra);i++)
-        if (k==extra[i]) return &glyphs[font][95+i];
-    return &glyphs[font]['?'-32];
+    return codepoint(k,font);
 }
 static inline int measure(const char *s,int font) {
     int advance=0;

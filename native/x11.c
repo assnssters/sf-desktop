@@ -6,6 +6,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <xcb/xcb.h>
+#include <X11/keysym.h>
 #include "shell.h"
 
 /* Little-endian core X11 on the local display. One TrueColor toplevel per
@@ -20,11 +21,28 @@ typedef struct {
     uint8_t data[MAX_REQUEST] __attribute__((aligned(4)));
 } Client;
 static int server;
-static Client *clients[6];
+static Client *clients[12];
 static void emit(Client *c,const void *data,size_t n) {
     if (send(c->fd,data,n,MSG_NOSIGNAL)!=(ssize_t)n) c->failed=true;
 }
 static unsigned pad(unsigned n) { return (n+3)&~3u; }
+/* Core X11 keycodes are the SF keyboard's scan code plus eight. Provide
+ * both levels so clients can use keysyms without interpreting scan codes. */
+static uint32_t keysym(unsigned key,int shift) {
+    static const char us[][59]={
+        "\0\0" "1234567890-=\0\0qwertyuiop[]\0\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ",
+        "\0\0" "!@#$%^&*()_+\0\0QWERTYUIOP{}\0\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 "
+    };
+    static const uint32_t special[248]={
+        [1]=XK_Escape,[14]=XK_BackSpace,[15]=XK_Tab,[28]=XK_Return,[156]=XK_KP_Enter,
+        [199]=XK_Home,[200]=XK_Up,[201]=XK_Page_Up,[203]=XK_Left,[205]=XK_Right,
+        [207]=XK_End,[208]=XK_Down,[209]=XK_Page_Down,[210]=XK_Insert,[211]=XK_Delete,
+        [87]=XK_F11,[88]=XK_F12
+    };
+    if (key>=59 && key<=68) return XK_F1+key-59;
+    if (key<COUNT(us[0]) && us[shift][key]) return us[shift][key];
+    return special[key];
+}
 static void setup(Client *c,unsigned slot) {
     struct {
         xcb_setup_t header;
@@ -125,6 +143,18 @@ static void request(Client *c,unsigned size) {
     } reply={.words={1u|((unsigned)c->seq<<16)}};
 #define REQUIRE(condition) do { if (!(condition)) return error(c,XCB_LENGTH,id); } while (0)
     switch (p[0]) {
+    case XCB_GET_KEYBOARD_MAPPING: {
+        xcb_get_keyboard_mapping_request_t *r=(void *)p;
+        REQUIRE(size==pad(sizeof(*r)));
+        if (r->first_keycode<8 || r->first_keycode+r->count>256) return error(c,XCB_VALUE,r->first_keycode);
+        xcb_get_keyboard_mapping_reply_t header={.response_type=1,.keysyms_per_keycode=2,
+            .sequence=c->seq,.length=2u*r->count};
+        uint32_t symbols[248][2];
+        for (int k=0;k<r->count;k++) for (int level=0;level<2;level++)
+            symbols[k][level]=keysym(r->first_keycode-8+k,level);
+        emit(c,&header,sizeof(header));
+        emit(c,symbols,sizeof(symbols[0])*r->count); return;
+    }
     case XCB_CREATE_WINDOW: {
         xcb_create_window_request_t *r=(void *)p;
         REQUIRE(size>=sizeof(*r) && size==sizeof(*r)+4*__builtin_popcount(r->value_mask));

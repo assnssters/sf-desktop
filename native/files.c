@@ -68,15 +68,15 @@ static void page(int delta) {
     first=clamp(first+delta*rows,0,count?(count-1)/rows*rows:0);
     status[0]=0; selected=-1;
 }
-static bool input(int x,int y,int key) {
-    if (key==14 || (!key && contains((Rect){12,8,62,32},x,y))) parent();
-    else if (key==63 || (!key && contains((Rect){width-88,8,76,32},x,y))) browse(path);
-    else if (key==201 || (!key && contains((Rect){width-168,height-40,76,36},x,y))) page(-1);
-    else if (key==209 || (!key && contains((Rect){width-88,height-40,76,36},x,y))) page(1);
-    else if (key==200 || key==208) {
-        selected=clamp(selected+(key==200?-1:1),0,count-1);
+static bool input(int x,int y,int key,unsigned state) {
+    if (key==XK_BackSpace || (!key && contains((Rect){12,8,62,32},x,y))) parent();
+    else if (key==XK_F5 || (!key && contains((Rect){width-88,8,76,32},x,y))) browse(path);
+    else if (key==XK_Page_Up || (!key && contains((Rect){width-168,height-40,76,36},x,y))) page(-1);
+    else if (key==XK_Page_Down || (!key && contains((Rect){width-88,height-40,76,36},x,y))) page(1);
+    else if (key==XK_Up || key==XK_Down) {
+        selected=clamp(selected+(key==XK_Up?-1:1),0,count-1);
         first=max(0,selected/rows*rows); status[0]=0;
-    } else if (key==28) open_item(selected);
+    } else if (key==XK_Return) open_item(selected);
     else if (!key && x<150 && y>=64 && y<64+6*42) browse(places[(y-64)/42]);
     else if (!key && x>=150 && y>=52 && y<52+rows*38) open_item(first+(y-52)/38);
     else return false;
@@ -115,5 +115,5 @@ static void paint(Canvas c) {
 int main(void) {
     browse(places[0]);
     if (!*path) browse("/");
-    return run_client((Client){"Files",598,394,-1,paint,input});
+    return run_client((Client){"Files",598,394,-1,paint,input,NULL,NULL});
 }

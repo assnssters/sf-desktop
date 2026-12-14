@@ -9,7 +9,7 @@
 #include "shell.h"
 
 enum Popup popup;
-enum { PANEL_Y=686, PANEL_H=66, TASK_X=367, TASK_W=58, SELECT_Y=350 };
+enum { PANEL_Y=686, PANEL_H=66, TASK_X=347, TASK_W=58, SELECT_Y=338 };
 static const Rect panel={26,PANEL_Y,972,PANEL_H};
 static const Rect apps={36,694,154,50},pager={202,697,86,44},network={754,697,42,44},
                   calendar={800,694,134,50},show={944,697,42,44};
@@ -17,8 +17,8 @@ static const Rect menus[]={
     [LAUNCHER]={26,221,368,451},[APPEARANCE]={262,422,500,250},
     [CALENDAR]={666,311,332,361},[NETWORK]={666,491,332,181}
 };
-static const int tasks[]={IC_FILES,IC_NOTES,IC_CLOCK,IC_MEMORY,IC_SETTINGS};
-static const char *const descriptions[]={"World time","Physical memory usage","Plain text editor","Browse folders"};
+static const int tasks[]={IC_FILES,IC_NOTES,IC_CLOCK,IC_MEMORY,IC_TERMINAL,IC_SETTINGS};
+static const char *const descriptions[]={"World time","Physical memory usage","Plain text editor","Browse folders","New Bash session   Ctrl+Alt+T"};
 static const char *const wallpapers[]={"Nuvole","Mountain","Coast"};
 static char query[32];
 static int selected;
@@ -132,11 +132,11 @@ static int matches(int *results) {
     for (unsigned i=0;i<COUNT(tasks);i++) {
         int app=tasks[i];
         const char *name=app==IC_SETTINGS?"Appearance wallpaper settings":names[app];
-        if (strcasestr(name,query) || (app<=IC_FILES && strcasestr(descriptions[app],query))) results[n++]=app;
+        if (strcasestr(name,query) || ((unsigned)app<COUNT(descriptions) && strcasestr(descriptions[app],query))) results[n++]=app;
     }
     return n;
 }
-static Rect item(int i) { return (Rect){42,SELECT_Y+51*i,336,49}; }
+static Rect item(int i) { return (Rect){42,SELECT_Y+45*i,336,44}; }
 static void choose(int app) {
     if (app==IC_SETTINGS) toggle_menu(APPEARANCE);
     else { toggle_menu(NONE); activate(app,false); }
@@ -155,10 +155,10 @@ static void launcher(void) {
         Rect r=item(i);
         int app=results[i];
         if (i==selected || inside(r)) rounded(screen,r.x,r.y,r.w,r.h,12,i==selected?0xece9ff:0xf1f1f7,256);
-        sprite(screen,r.x+9,r.y+4,app,40);
-        label(screen,r.x+63,r.y+5,app==IC_SETTINGS?"Appearance":names[app],MEDIUM,INK,360);
-        label(screen,r.x+63,r.y+25,app==IC_SETTINGS?"Change wallpaper":descriptions[app],SMALL,SECONDARY,360);
-        if (running(app)) rounded(screen,348,r.y+20,8,8,4,VIOLET,256);
+        sprite(screen,r.x+9,r.y+2,app,40);
+        label(screen,r.x+63,r.y+3,app==IC_SETTINGS?"Appearance":names[app],MEDIUM,INK,360);
+        label(screen,r.x+63,r.y+23,app==IC_SETTINGS?"Change wallpaper":descriptions[app],SMALL,SECONDARY,360);
+        if (running(app)) rounded(screen,348,r.y+18,8,8,4,VIOLET,256);
     }
     box(screen,46,617,328,1,RULE);
     label(screen,52,634,"root",MEDIUM,SECONDARY,164);

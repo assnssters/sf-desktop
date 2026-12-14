@@ -11,7 +11,7 @@ out = Path(sys.argv[1])
 
 def fonts():
     mask = bytearray()
-    sizes = [(12, 480), (13, 620), (15, 450), (21, 620), (32, 600), (14, 560), (11, 600), (17, 580)]
+    sizes = [(12, 480), (13, 620), (15, 450), (21, 620), (32, 600), (14, 560), (11, 600), (17, 580), (15, 0), (15, 1)]
     # Printable ASCII followed by the extra precomposed Latin characters used in Vietnamese.
     extra = 'ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯư'+''.join(map(chr, range(0x1ea0, 0x1efa)))
     letters = ''.join(map(chr, range(32, 127))) + extra
@@ -19,8 +19,12 @@ def fonts():
         f.write('static const unsigned short extra[]={' + ','.join(str(ord(c)) for c in extra)+'};\n')
         f.write('static const struct Glyph { int start,advance,width,height,left,top; } glyphs[][%d]={\n' % len(letters))
         for size, weight in sizes:
-            face = ImageFont.truetype(assets/'Inter.ttf', size)
-            face.set_variation_by_axes([max(size, 14), weight])
+            if weight < 2:
+                mono = 'DejaVuSansMono-Bold.ttf' if weight else 'DejaVuSansMono.ttf'
+                face = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/'+mono, size)
+            else:
+                face = ImageFont.truetype(assets/'Inter.ttf', size)
+                face.set_variation_by_axes([max(size, 14), weight])
             f.write('{\n')
             for letter in letters if size < 20 else letters[:95]:
                 bitmap, (x, y) = face.getmask2(letter, mode='L')
@@ -92,6 +96,11 @@ def icon(name):
         tile((60,221,195),(0,155,143))
         for i,h in enumerate((12,23,17,28)):
             box((9+8*i,37-h,14.5+8*i,37),2.5,'#d1ffed' if i%2==0 else 'white')
+    elif name=='terminal':
+        tile((95,100,147),(37,39,68))
+        box((6,8,42,40),6,'#18192b')
+        line((13,17,20,24,13,31),3,'#77ebcd')
+        box((23,29,35,32),1.5,'#dcd8ff')
     elif name=='settings':
         tile((152,174,212),(73,90,130))
         for i,x in enumerate((30,17,27)):
@@ -129,7 +138,7 @@ def icon(name):
 
 
 def images():
-    names=['clock','memory','notes','files','apps','settings','desktop','mark','cursor','doc','wifi','search','exit']
+    names=['clock','memory','notes','files','terminal','apps','settings','desktop','mark','cursor','doc','wifi','search','exit']
     with (out/'icons.h').open('w') as f:
         f.write('enum Sprite {'+','.join('IC_'+name.upper() for name in names)+'};\n')
         f.write('static const uint32_t sprites[][40*40+20*20]={\n')

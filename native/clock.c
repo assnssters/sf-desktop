@@ -47,10 +47,10 @@ static void paint(Canvas c) {
     rounded(c,details+3+(ampm?0:72),top+137,72,28,8,0xffffff,256);
     for (int i=0;i<2;i++) centered(c,details+39+i*72,top+142,i?"24 hour":"12 hour",BOLD,i==!ampm?VIOLET:SECONDARY);
 }
-static bool input(int x,int y,int key) {
-    if (key && key!=57 && key!=28) return false;
+static bool input(int x,int y,int key,unsigned state) {
+    if (key && key!=XK_space && key!=XK_Return) return false;
     if (!key && contains((Rect){details,top+134,150,34},x,y)) ampm=x<details+75;
     else ampm=!ampm;
     return true;
 }
-int main(void) { return run_client((Client){"Clock",396,202,140,paint,input}); }
+int main(void) { return run_client((Client){"Clock",396,202,140,paint,input,NULL,NULL}); }

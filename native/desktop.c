@@ -22,8 +22,8 @@
 Canvas screen={NULL,SF_WIDTH,SF_HEIGHT};
 uint32_t *sky;
 const char *const backend[]={"X11","Wayland","Win32"};
-const char *const names[]={"Clock","Memory","Notes","Files"};
-static const char *const apps[]={"/.sfgui/clock","/.sfgui/memory","/.sfgui/notes.exe","/.sfgui/files"};
+const char *const names[]={"Clock","Memory","Notes","Files","Terminal"};
+static const char *const apps[]={"/.sfgui/clock","/.sfgui/memory","/.sfgui/notes.exe","/.sfgui/files","/.sfgui/terminal"};
 View *stack[MAX_VIEWS];
 int count,mx=516,my=654,workspace,wallpaper;
 static View *drag,*grab;
@@ -79,13 +79,15 @@ void present(View *v) {
         v->mapped=true;
         v->normal_w=v->w; v->normal_h=v->h;
         for (unsigned i=0;i<COUNT(names);i++) if (!strcmp(v->title,names[i])) v->app=i;
-        if (v->app<=IC_FILES) starting[v->app]=0;
+        bool bundled=(unsigned)v->app<COUNT(apps);
+        if (bundled) starting[v->app]=0;
         if (v->x==-1 && v->y==-1) {
-            static const int positions[][2]={{72,60},{72,326},{516,138},{213,116}};
-            v->x=v->app<=IC_FILES?positions[v->app][0]:(SF_WIDTH-v->w)/2;
-            v->y=v->app<=IC_FILES?positions[v->app][1]:(BOTTOM-v->h-BAR)/2;
+            static const int positions[][2]={{72,60},{72,326},{516,138},{213,116},{44,40}};
+            v->x=bundled?positions[v->app][0]:(SF_WIDTH-v->w)/2;
+            v->y=bundled?positions[v->app][1]:(BOTTOM-v->h-BAR)/2;
             for (int i=0;i<count;i++) if (stack[i]!=v && stack[i]->workspace==v->workspace && stack[i]->app==v->app) {
-                v->x+=24; v->y+=24;
+                if (v->app==IC_TERMINAL && v->x==44) { v->x=246; v->y=240; }
+                else { v->x+=24; v->y+=24; }
             }
         }
         v->x=clamp(v->x,0,max(0,SF_WIDTH-v->w));
@@ -197,6 +199,7 @@ static void launch(int i) {
     if (!starting[i]) starting[i]=spawn((char *[]){(char *)apps[i],NULL});
 }
 void activate(int app,bool toggle) {
+    if (app==IC_TERMINAL && !toggle) { launch(app); return; }
     for (int i=count-1;i>=0;i--) {
         View *v=stack[i];
         if (!v->mapped || v->app!=app || (!local(v) && app!=IC_NOTES)) continue;
@@ -295,16 +298,18 @@ static void input(SfInput ev) {
     if (ev.type==SF_WINDOWS) { windows(); return; }
     if (ev.type==SF_MOUSE) { pointer(ev); return; }
     if (panel_key(ev)) return;
-    if (ev.y && ev.code==1) { end_session(); return; }
     View *v=focus();
+    if (ev.y && ev.code==1 && (!v || v->app!=IC_TERMINAL || (ev.mods&4))) { end_session(); return; }
     if (ev.mods&4) {
         if (!ev.y) return;
-        if (ev.code==15) cycle(ev.mods&1);
+        if (ev.code==20 && (ev.mods&2)) launch(IC_TERMINAL);
+        else if (ev.code==15) cycle(ev.mods&1);
         else if (ev.code==2 || ev.code==3) switch_workspace(ev.code-2,ev.mods&1);
         else if (ev.code==32) show_desktop();
         else if (v && ev.code==62) action(v,0);
         else if (v && ev.code==28) action(v,1);
         else if (v && ev.code==50) action(v,2);
+        else if (v) v->send(v,ev);
         return;
     }
     if (v) v->send(v,ev);
