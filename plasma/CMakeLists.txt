@@ -33,12 +33,14 @@ find_package(PlasmaWaylandProtocols REQUIRED)
 find_package(Wayland REQUIRED COMPONENTS Client)
 find_package(XCB MODULE REQUIRED COMPONENTS XCB RANDR)
 find_package(ICU REQUIRED COMPONENTS i18n uc)
-find_package(X11 REQUIRED COMPONENTS Xdamage Xtst)
+find_package(X11 REQUIRED COMPONENTS Xdamage Xtst Xext)
 set(SCREEN_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH "SF display ABI")
 add_executable(sf-display display.c windows.cpp)
 target_link_libraries(sf-display PRIVATE X11::X11 X11::Xdamage X11::Xtst Qt6::Widgets KF6::Completion KF6::WidgetsAddons)
 target_include_directories(sf-display PRIVATE "${SCREEN_INCLUDE}")
-install(TARGETS sf-display DESTINATION ${KDE_INSTALL_BINDIR})
+add_executable(sf-corners corners.c)
+target_link_libraries(sf-corners PRIVATE X11::X11 X11::Xext)
+install(TARGETS sf-display sf-corners DESTINATION ${KDE_INSTALL_BINDIR})
 
 # Build KDE's targets with the distro Plasma libraries. Only copy the source
 # directories we patch. Never change tracked files in a submodule.

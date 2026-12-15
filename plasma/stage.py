@@ -58,6 +58,7 @@ for name in ('Xvfb', 'dbus-daemon', 'dbus-send', 'kbuildsycoca6', 'xwininfo', 'k
 install('/usr/bin/xkbcomp', root / 'usr/bin/xkbcomp')
 install(dist / 'bin/plasmashell')
 install(dist / 'bin/sf-display')
+install(dist / 'bin/sf-corners')
 install('/usr/lib/x86_64-linux-gnu/libexec/kglobalacceld')
 install('/usr/lib/x86_64-linux-gnu/libexec/kactivitymanagerd')
 install('/usr/lib/x86_64-linux-gnu/libexec/kf6/kioworker')
@@ -123,13 +124,22 @@ apps.mkdir(parents=True, exist_ok=True)
 for app, title, icon, command in [
         ('files', 'Files', 'system-file-manager', '/.sfgui/files'),
         ('terminal', 'Terminal', 'utilities-terminal', '/.sfgui/terminal'),
-        ('clock', 'Clock', 'preferences-system-time', '/.sfgui/clock')]:
+        ('clock', 'Clock', 'preferences-system-time', '/.sfgui/clock'),
+        ('taskmgr', 'Task Manager', 'utilities-system-monitor', '/run/sf-wine/bin/taskmgr.exe'),
+        ('control', 'Control Panel', 'preferences-system', '/run/sf-wine/bin/control.exe'),
+        ('regedit', 'Registry Editor', 'preferences-other', '/run/sf-wine/bin/regedit.exe'),
+        ('explorer', 'File Explorer', 'folder', '/run/sf-wine/bin/explorer.exe'),
+        ('notepad', 'Notepad', 'accessories-text-editor', '/run/sf-wine/bin/notepad.exe'),
+        ('winecfg', 'Wine Configuration', 'preferences-system', '/run/sf-wine/bin/winecfg.exe'),
+        ('uninstaller', 'Add/Remove Programs', 'applications-other', '/run/sf-wine/bin/uninstaller.exe')]:
+    wm_class = app + '.exe' if command.endswith('.exe') else 'sf-' + app
     (apps / f'sf-{app}.desktop').write_text(f'''[Desktop Entry]
 Type=Application
 Name={title}
 Exec={command}
+TryExec={command}
 Icon={icon}
-StartupWMClass=sf-{app}
+StartupWMClass={wm_class}
 Categories=Utility;
 ''')
 session = root / 'usr/local/bin/xstart'

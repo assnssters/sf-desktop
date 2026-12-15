@@ -6,7 +6,6 @@
 #include <X11/extensions/Xdamage.h>
 #include <arpa/inet.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
@@ -31,9 +30,62 @@ static unsigned keycode(int code) {
     return key?key+8:0;
 }
 
+static Display *d;
+static Damage damage;
+static int damage_event;
+static const void *pixels;
+
+/* Run the XTest/XDamage pump in Qt's dispatcher, including while a menu
+ * or a file dialog is running a nested event loop. */
+int display_frame(void) {
+    static int redraw=1,buttons,changed=1;
+    SfInput input;
+    int dx=0,dy=0;
+    while (!stopping && ioctl(0,SF_DISPLAY_INPUT,&input)>0) {
+        if (input.type==SF_KEY) {
+            if (input.code==1 && input.y && (input.mods&4)) { stopping=1; break; }
+            unsigned key=keycode(input.code);
+            if (key) XTestFakeKeyEvent(d,key,input.y,CurrentTime);
+        } else if (input.type==SF_MOUSE) {
+            dx+=input.x; dy+=input.y;
+            if (buttons!=input.code) {
+                XTestFakeRelativeMotionEvent(d,dx,dy,CurrentTime);
+                dx=dy=0;
+                static const unsigned map[3]={1,3,2};
+                for (int i=0;i<3;i++) if ((buttons^input.code)&(1<<i))
+                    XTestFakeButtonEvent(d,map[i],!!(input.code&(1<<i)),CurrentTime);
+                buttons=input.code;
+            }
+            redraw=1;
+        } else if (input.type==SF_REPAINT) {
+            XTestFakeKeyEvent(d,keycode(29),False,CurrentTime);
+            XTestFakeKeyEvent(d,keycode(56),False,CurrentTime);
+            redraw=changed=1;
+        } else if (input.type==SF_WINDOWS) changed=1;
+    }
+    if (stopping) return 0;
+    if (changed) { sync_windows(); changed=0; }
+    if (dx || dy) XTestFakeRelativeMotionEvent(d,dx,dy,CurrentTime);
+    while (XPending(d)) {
+        XEvent event;
+        XNextEvent(d,&event);
+        if (event.type==damage_event+XDamageNotify) {
+            XDamageSubtract(d,damage,None,None);
+            redraw=1;
+        }
+    }
+    XFlush(d);
+    if (redraw) {
+        XSync(d,False);
+        if (ioctl(0,SF_DISPLAY_FLIP,pixels)<0) { perror("sf-display: flip"); return 0; }
+        redraw=0;
+    }
+    return 1;
+}
+
 int main(int argc,char **argv) {
     if (argc!=2) return 2;
-    Display *d=XOpenDisplay(NULL);
+    d=XOpenDisplay(NULL);
     if (!d) { fputs("sf-display: X server unavailable\n",stderr); return 1; }
     int fd=open(argv[1],O_RDONLY);
     struct stat st;
@@ -49,10 +101,10 @@ int main(int argc,char **argv) {
         fputs("sf-display: unsupported XWD format\n",stderr);
         return 1;
     }
-    const void *pixels=(const char *)h+offset;
-    int damage_event,error;
+    pixels=(const char *)h+offset;
+    int error;
     if (!XDamageQueryExtension(d,&damage_event,&error)) return 1;
-    Damage damage=XDamageCreate(d,DefaultRootWindow(d),XDamageReportNonEmpty);
+    damage=XDamageCreate(d,DefaultRootWindow(d),XDamageReportNonEmpty);
     XSync(d,False);
     signal(SIGINT,stop);
     signal(SIGTERM,stop);
@@ -60,53 +112,7 @@ int main(int argc,char **argv) {
         perror("sf-display: mode"); return 1;
     }
     fprintf(stderr,"[sf-display] X11 %ux%u\n",mode.width,mode.height);
-    struct pollfd x={ConnectionNumber(d),POLLIN,0};
-    int redraw=1,buttons=0,changed=1;
-    while (!stopping) {
-        SfInput input;
-        int dx=0,dy=0;
-        while (ioctl(0,SF_DISPLAY_INPUT,&input)>0) {
-            if (input.type==SF_KEY) {
-                if (input.code==1 && input.y && (input.mods&4)) { stopping=1; break; }
-                unsigned key=keycode(input.code);
-                if (key) XTestFakeKeyEvent(d,key,input.y,CurrentTime);
-            } else if (input.type==SF_MOUSE) {
-                dx+=input.x; dy+=input.y;
-                if (buttons!=input.code) {
-                    XTestFakeRelativeMotionEvent(d,dx,dy,CurrentTime);
-                    dx=dy=0;
-                    static const unsigned map[3]={1,3,2};
-                    for (int i=0;i<3;i++) if ((buttons^input.code)&(1<<i))
-                        XTestFakeButtonEvent(d,map[i],!!(input.code&(1<<i)),CurrentTime);
-                    buttons=input.code;
-                }
-                redraw=1;
-            } else if (input.type==SF_REPAINT) {
-                XTestFakeKeyEvent(d,keycode(29),False,CurrentTime);
-                XTestFakeKeyEvent(d,keycode(56),False,CurrentTime);
-                redraw=changed=1;
-            } else if (input.type==SF_WINDOWS) changed=1;
-        }
-        if (changed) { sync_windows(); changed=0; }
-        process_windows();
-        if (dx || dy) XTestFakeRelativeMotionEvent(d,dx,dy,CurrentTime);
-        while (XPending(d)) {
-            XEvent event;
-            XNextEvent(d,&event);
-            if (event.type==damage_event+XDamageNotify) {
-                XDamageSubtract(d,damage,None,None);
-                redraw=1;
-            }
-        }
-        XFlush(d);
-        if (redraw) {
-            XSync(d,False);
-            if (ioctl(0,SF_DISPLAY_FLIP,pixels)<0) { perror("sf-display: flip"); break; }
-            redraw=0;
-        }
-        poll(&x,1,20);
-    }
-    close_windows();
+    run_display();
     ioctl(0,SF_DISPLAY_CLOSE,0);
     XCloseDisplay(d);
     return 0;
