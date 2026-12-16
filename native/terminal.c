@@ -5,6 +5,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -22,6 +23,8 @@ static size_t queued;
 static int rows=ROWS,cols=COLS;
 static pid_t child;
 static bool visible=true,failed;
+static char *const *command;
+static int command_count;
 
 static VTermColor color(unsigned rgb) {
     VTermColor c;
@@ -67,7 +70,7 @@ static void paint(Canvas c) {
     box(c,0,y,c.w,FOOTER,0x24253b);
     box(c,0,y,c.w,1,0x353752);
     rounded(c,17,y+13,7,7,3,CURSOR,256);
-    label(c,33,y+8,"Bash",BOLD,FG,105);
+    label(c,33,y+8,command?"Command":"Bash",BOLD,FG,105);
     label(c,108,y+9,path,SMALL,0xb9bad6,c.w);
     char text[64];
     snprintf(text,sizeof(text),"%d columns    %d rows",cols,rows);
@@ -151,7 +154,20 @@ static int start(void) {
         setenv("TERM","xterm-256color",1);
         setenv("HISTFILE","/dev/null",1);
         setenv("PS1","\\[\\e[1;32m\\]root@sf\\[\\e[0m\\] \\[\\e[1;34m\\]\\w\\[\\e[0m\\] # ",1);
-        execl("/bin/bash","bash","--noprofile","--norc","-i",NULL);
+        if (command && command[0]) {
+            char *args[command_count+7];
+            args[0]="bash";
+            args[1]="--noprofile";
+            args[2]="--norc";
+            args[3]="-c";
+            args[4]="\"$@\"; status=$?; printf '\\n[exit code %d] Press Enter to close.' \"$status\"; read -r _; exit \"$status\"";
+            args[5]="sf-terminal";
+            for (int i=0;i<command_count;i++) args[i+6]=command[i];
+            args[command_count+6]=NULL;
+            execv("/bin/bash",args);
+        } else {
+            execl("/bin/bash","bash","--noprofile","--norc","-i",NULL);
+        }
         perror("terminal"); _exit(127);
     }
     close(slave);
@@ -168,7 +184,15 @@ static void stop(void) {
     kill(child,SIGKILL);
     while (waitpid(child,NULL,0)<0 && errno==EINTR) {}
 }
-int main(void) {
+int main(int argc,char **argv) {
+    if (argc>1) {
+        if (strcmp(argv[1],"-e") || argc<3) {
+            fprintf(stderr,"Usage: terminal [-e command [arguments...]]\n");
+            return 2;
+        }
+        command=argv+2;
+        command_count=argc-2;
+    }
     if (start()<0) { perror("terminal"); return 1; }
     vt=vterm_new(rows,cols);
     if (!vt) { stop(); return 1; }

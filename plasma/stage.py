@@ -23,8 +23,8 @@ if root.exists() and any(root.iterdir()):
 def copy(src, dest):
     src = Path(src)
     if src.is_dir():
-        # The desktop uses the PipeWire view, not the optional recording stack.
-        skip = ['*.qmltypes', 'designer']
+        # Keep runtime payloads; omit developer metadata and sample/test trees.
+        skip = ['*.qmltypes', '*.metainfo.xml', 'designer', 'examples', 'tests', 'autotests']
         if src.name == 'pipewire':
             skip.append('record')
         shutil.copytree(src, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(*skip))
@@ -124,24 +124,70 @@ apps.mkdir(parents=True, exist_ok=True)
 for app, title, icon, command in [
         ('files', 'Files', 'system-file-manager', '/.sfgui/files'),
         ('terminal', 'Terminal', 'utilities-terminal', '/.sfgui/terminal'),
-        ('clock', 'Clock', 'preferences-system-time', '/.sfgui/clock'),
-        ('taskmgr', 'Task Manager', 'utilities-system-monitor', '/run/sf-wine/bin/taskmgr.exe'),
-        ('control', 'Control Panel', 'preferences-system', '/run/sf-wine/bin/control.exe'),
-        ('regedit', 'Registry Editor', 'preferences-other', '/run/sf-wine/bin/regedit.exe'),
-        ('explorer', 'File Explorer', 'folder', '/run/sf-wine/bin/explorer.exe'),
-        ('notepad', 'Notepad', 'accessories-text-editor', '/run/sf-wine/bin/notepad.exe'),
-        ('winecfg', 'Wine Configuration', 'preferences-system', '/run/sf-wine/bin/winecfg.exe'),
-        ('uninstaller', 'Add/Remove Programs', 'applications-other', '/run/sf-wine/bin/uninstaller.exe')]:
-    wm_class = app + '.exe' if command.endswith('.exe') else 'sf-' + app
+        ('clock', 'Clock', 'preferences-system-time', '/.sfgui/clock')]:
     (apps / f'sf-{app}.desktop').write_text(f'''[Desktop Entry]
 Type=Application
 Name={title}
 Exec={command}
 TryExec={command}
 Icon={icon}
-StartupWMClass={wm_class}
+StartupWMClass=sf-{app}
 Categories=Utility;
 ''')
+
+# These are the source-built programs selected from Wine 11.0. Console tools
+# use SF's PTY terminal so their output and exit status stay visible in Plasma.
+wine_programs = [
+    ('attrib', 'File Attributes', 'folder', True),
+    ('cmd', 'Command Prompt', 'utilities-terminal', True),
+    ('control', 'Control Panel', 'preferences-system', False),
+    ('dxdiag', 'DirectX Diagnostic', 'computer', False),
+    ('explorer', 'File Explorer', 'system-file-manager', False),
+    ('fc', 'Compare Files', 'text-x-generic', True),
+    ('find', 'Find Text', 'edit-find', True),
+    ('findstr', 'Search Text', 'edit-find', True),
+    ('hostname', 'Computer Name', 'computer', True),
+    ('ipconfig', 'Network Configuration', 'network-wired', True),
+    ('msiexec', 'Windows Installer', 'system-software-install', True),
+    ('netstat', 'Network Connections', 'network-wired', True),
+    ('notepad', 'Notepad', 'accessories-text-editor', False),
+    ('ping', 'Ping', 'network-transmit-receive', True),
+    ('reg', 'Registry Command', 'preferences-other', True),
+    ('regedit', 'Registry Editor', 'preferences-other', False),
+    ('sc', 'Service Controller', 'preferences-system', True),
+    ('sort', 'Sort Text', 'view-sort-ascending', True),
+    ('systeminfo', 'System Information', 'computer', True),
+    ('taskkill', 'End Task', 'process-stop', True),
+    ('tasklist', 'Process List', 'utilities-system-monitor', True),
+    ('taskmgr', 'Task Manager', 'utilities-system-monitor', False),
+    ('timeout', 'Command Delay', 'preferences-system-time', True),
+    ('uninstaller', 'Add/Remove Programs', 'applications-other', False),
+    ('where', 'Find Program', 'edit-find', True),
+    ('whoami', 'Current User', 'user-info', True),
+    ('winver', 'Windows Version', 'help-about', False),
+    ('winecfg', 'Wine Configuration', 'preferences-system', False),
+    ('winefile', 'Wine File Manager', 'system-file-manager', False),
+    ('wordpad', 'WordPad', 'accessories-text-editor', False),
+    ('xcopy', 'Copy Files', 'edit-copy', True),
+]
+for name, title, icon, console in wine_programs:
+    binary = f'/Windows/Apps/{name}.exe'
+    command = f'/.sfgui/terminal -e {binary}' if console else binary
+    entry = f'''[Desktop Entry]
+Type=Application
+Name={title}
+Exec={command}
+TryExec={binary}
+Icon={icon}
+StartupWMClass={name}.exe
+Categories=System;Utility;
+'''
+    (apps / f'sf-wine-{name}.desktop').write_text(entry)
+    # Host sessions use the separate Linux Wine bundle supplied to sfrun.
+    host_apps = prefix / 'host/share/applications'
+    host_apps.mkdir(parents=True, exist_ok=True)
+    (host_apps / f'sf-wine-{name}.desktop').write_text(
+        entry.replace('/Windows/Apps/', '/run/sf-wine/bin/'))
 session = root / 'usr/local/bin/xstart'
 copy(Path(__file__).with_name('xstart'), session)
 session.chmod(0o755)

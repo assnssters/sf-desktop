@@ -30,10 +30,13 @@ fi
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 export XDG_CURRENT_DESKTOP=KDE XDG_MENU_PREFIX=plasma- KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
 export XDG_DATA_DIRS=/opt/plasma/share:/usr/local/share:/usr/share
+if [ "${SF_HOST_TTY-}" = 1 ]; then
+    export XDG_DATA_DIRS=/opt/plasma/host/share:$XDG_DATA_DIRS
+fi
 export FONTCONFIG_FILE=/opt/plasma/fonts.conf
 export QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=kde QT_PLUGIN_PATH=/opt/plasma/plugins QML_IMPORT_PATH=/opt/plasma/qml
 export QT_QUICK_BACKEND=software KWIN_COMPOSE=N QT_XCB_GL_INTEGRATION=none QT_X11_NO_MITSHM=1
-export SF_DISPLAY=1 MALLOC_ARENA_MAX=1 QV4_FORCE_INTERPRETER=1 QML_DISABLE_DISK_CACHE=1
+export SF_DISPLAY=1 MALLOC_ARENA_MAX=1
 unset WAYLAND_DISPLAY
 mkdir -p "$HOME/Desktop"
 mkdir -m 700 "$XDG_RUNTIME_DIR" || { echo 'A Plasma session is already running' >&2; exit 1; }
@@ -79,6 +82,8 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     sleep 1
 done
 if ! "$ready"; then echo 'xstart: Activity Manager failed to start' >&2; exit 1; fi
+# Rebuild the app index after staging desktop entries into /opt/plasma/share.
+kbuildsycoca6 --noincremental >/dev/null 2>&1
 if [ "${SF_HOST_TTY-}" = 1 ]; then
     sf-corners --host &
 else
