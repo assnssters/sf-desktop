@@ -3,6 +3,9 @@
 # save/restore handshake is not available in the lightweight guest runtime.
 export GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1
 export GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas
+# The login program hands over a plain environment; make sure the bundled
+# XFCE tools are found regardless of what PATH the caller had.
+case ":$PATH:" in *:/opt/xfce/bin:*) ;; *) export PATH=/opt/xfce/bin:/usr/local/bin:/usr/bin:/bin:$PATH ;; esac
 export XFCE_PANEL_MIGRATE_DEFAULT=1
 mkdir -p "$HOME/.config/xfce4/panel" "$HOME/Desktop" "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
 if [ ! -f "$HOME/.config/xfce4/panel/default.xml" ]; then
@@ -12,7 +15,21 @@ cat > "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xfce4-panel" version="1.0"><property name="configver" type="int" value="2"/></channel>
 EOF
-xfwm4 --daemon >/tmp/sf-xfwm4.log 2>&1 &
+# xfconf and the panel settings talk over the session bus. The address xstart
+# exports is only a placeholder, so start a bus unless that socket exists.
+bus_path=${DBUS_SESSION_BUS_ADDRESS#unix:path=}
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] || [ "$DBUS_SESSION_BUS_ADDRESS" = disabled: ] ||
+   [ "$bus_path" = "$DBUS_SESSION_BUS_ADDRESS" ] || [ ! -S "$bus_path" ]; then
+    bus=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
+    export DBUS_SESSION_BUS_ADDRESS=$(printf '%s\n' "$bus" | sed -n 1p)
+fi
+/usr/lib/x86_64-linux-gnu/xfce4/xfconf/xfconfd >/tmp/sf-xfconfd.log 2>&1 &
+# Start in dependency order: the panel needs a running window manager, and
+# the desktop must not race the panel for the root window.
+xfsettingsd >/tmp/sf-xfsettingsd.log 2>&1 &
+xfwm4 >/tmp/sf-xfwm4.log 2>&1 &
+sleep 5
 xfce4-panel >/tmp/sf-xfce4-panel.log 2>&1 &
+sleep 5
 xfdesktop --disable-wm-check >/tmp/sf-xfdesktop.log 2>&1 &
 wait

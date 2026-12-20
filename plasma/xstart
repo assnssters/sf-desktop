@@ -96,5 +96,24 @@ children="$! $children"
 if [ "${SF_HOST_TTY-}" = 1 ]; then
     wait "$corners"
 else
-    sf-display "$XDG_RUNTIME_DIR/Xvfb_screen0"
+    sf-display "$XDG_RUNTIME_DIR/Xvfb_screen0" &
+    display_pid=$!
+    if [ "${SF_SMOKE_APPS-}" = 1 ]; then
+        for app in taskmgr regedit; do
+            echo "SF_APP_LAUNCH_$app"
+            "/Windows/Apps/$app.exe" &
+            app_pid=$!
+            children="$app_pid $children"
+            sleep 8
+            kill -0 "$app_pid" 2>/dev/null || echo "SF_APP_EXITED_$app"
+        done
+        echo 'SF_APP_LAUNCH_explorer'
+        echo 'SF_EXPLORER_LAUNCH winefile'
+        '/Windows/Apps/winefile.exe' &
+        app_pid=$!
+        children="$app_pid $children"
+        sleep 8
+        kill -0 "$app_pid" 2>/dev/null || echo 'SF_APP_EXITED_explorer'
+    fi
+    wait "$display_pid"
 fi

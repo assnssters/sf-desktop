@@ -6,9 +6,10 @@
 #include <shadow.h>
 #include <grp.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
-static GtkWidget *user, *password, *message;
+static GtkWidget *window, *user, *password, *message;
 
 static void login_clicked(GtkWidget *widget, gpointer data) {
     (void)widget; (void)data;
@@ -34,20 +35,41 @@ static void login_clicked(GtkWidget *widget, gpointer data) {
     char *home = g_strdup(account->pw_dir), *shell = g_strdup(account->pw_shell);
     char *username = g_strdup(account->pw_name);
     uid_t uid = account->pw_uid; gid_t gid = account->pw_gid;
-    if ((geteuid() == 0 && (initgroups(username, gid) || setgid(gid) || setuid(uid))) ||
-        getuid() != uid || chdir(home)) {
-        gtk_label_set_text(GTK_LABEL(message), "Unable to open this user's session.");
+    /* A GTK process is multi-threaded, and execve cannot replace a process
+       that has more than one thread. Start the session in a fresh child,
+       where identity changes and exec run single-threaded. */
+    pid_t child = fork();
+    if (child < 0) {
+        gtk_label_set_text(GTK_LABEL(message), "Unable to start XFCE.");
         g_free(home); g_free(shell); g_free(username); return;
     }
-    setenv("HOME", home, 1); setenv("USER", username, 1); setenv("LOGNAME", username, 1);
-    setenv("SHELL", shell, 1);
-    execl("/opt/xfce/bin/sf-xfce-session", "sf-xfce-session", (char *)NULL);
-    gtk_label_set_text(GTK_LABEL(message), "Unable to start XFCE.");
+    if (child == 0) {
+        if (geteuid() == 0 && (uid != getuid() || gid != getgid())) {
+            gid_t groups[1] = {gid};
+            if (setgroups(1, groups) || setgid(gid) || setuid(uid)) _exit(126);
+        }
+        if (getuid() != uid || chdir(home)) _exit(126);
+        setenv("HOME", home, 1); setenv("USER", username, 1); setenv("LOGNAME", username, 1);
+        setenv("SHELL", shell, 1);
+        execl("/opt/xfce/bin/sf-xfce-session", "sf-xfce-session", (char *)NULL);
+        _exit(127);
+    }
+    g_free(home); g_free(shell); g_free(username);
+    gtk_widget_hide(window);
+    while (gtk_events_pending()) gtk_main_iteration();
+    /* Keep serving the X connection while the session runs; xstart watches
+       this process and stops the desktop when it exits. */
+    int status = 0;
+    while (!waitpid(child, &status, WNOHANG)) {
+        while (gtk_events_pending()) gtk_main_iteration();
+        g_usleep(100000);
+    }
+    gtk_main_quit();
 }
 
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
-    GtkWidget *window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(window), "SF Login");
     gtk_window_set_default_size(GTK_WINDOW(window), 440, 340);
     gtk_window_set_position(GTK_WINDOW(window), GTK_WIN_POS_CENTER_ALWAYS);
@@ -66,15 +88,18 @@ int main(int argc, char **argv) {
     gtk_box_pack_start(GTK_BOX(box), user, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), password, FALSE, FALSE, 0);
     GtkWidget *button = gtk_button_new_with_label("Login");
+    gtk_widget_set_can_default(button, TRUE);
+    gtk_widget_grab_default(button);
     gtk_box_pack_start(GTK_BOX(box), button, FALSE, FALSE, 0);
     message = gtk_label_new("");
     gtk_label_set_line_wrap(GTK_LABEL(message), TRUE);
     gtk_box_pack_start(GTK_BOX(box), message, FALSE, FALSE, 0);
     g_signal_connect(button, "clicked", G_CALLBACK(login_clicked), NULL);
     g_signal_connect(password, "activate", G_CALLBACK(login_clicked), NULL);
+    g_signal_connect(user, "activate", G_CALLBACK(login_clicked), NULL);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
     gtk_widget_show_all(window);
-    gtk_widget_grab_focus(password);
+    gtk_widget_grab_focus(user);
     gtk_main();
     return 0;
 }

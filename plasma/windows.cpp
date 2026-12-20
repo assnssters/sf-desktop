@@ -34,6 +34,7 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+extern int display_tty_fd;
 namespace {
 using Children = std::array<SfControl,SF_CONTROL_COUNT>;
 bool retry;
@@ -46,7 +47,7 @@ QString text(const SfControl &c)
 void send(uint32_t window,uint32_t msg,uint32_t key=0,uint32_t param=0)
 {
     SfMessage event{window,msg,key,param};
-    ioctl(0,SF_DISPLAY_SEND,&event);
+    ioctl(display_tty_fd,SF_DISPLAY_SEND,&event);
 }
 
 QString string(const uint16_t *p) { return QString::fromUtf16(reinterpret_cast<const char16_t *>(p)); }
@@ -125,14 +126,14 @@ public:
         event.control.token=token;
         event.control.kind=SF_EDIT;
         std::copy_n(s.utf16(),qMin<qsizetype>(s.size(),SF_CONTROL_TEXT-1),event.control.text);
-        if (ioctl(0,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
+        if (ioctl(display_tty_fd,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
     }
     void selected(uint32_t token,int row,bool activate) {
         SfNotification event{info.id,info.controls,{}};
         event.control.token=token;
         event.control.kind=SF_LISTVIEW;
         event.control.checked=uint32_t(row+1)|(activate?SF_LIST_ACTIVATE:0);
-        if (ioctl(0,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
+        if (ioctl(display_tty_fd,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
     }
     void populateMenu(QMenuBar *bar,const SfItems &model) {
         const auto old=bar->findChildren<QMenu *>(Qt::FindDirectChildrenOnly);
@@ -159,7 +160,7 @@ public:
     void updateModel(QWidget *widget,const SfControl &c,size_t slot) {
         auto items=std::make_unique<SfItems>();
         SfItemRequest request{info.id,info.controls,c.token,0,uintptr_t(items.get())};
-        if (ioctl(0,SF_DISPLAY_ITEMS,&request)<0) { retry=true; return; }
+        if (ioctl(display_tty_fd,SF_DISPLAY_ITEMS,&request)<0) { retry=true; return; }
         if (items->count>SF_ROWS || items->columns>SF_COLS) return;
         const bool changed=!models[slot] || memcmp(models[slot].get(),items.get(),
             offsetof(SfItems,rows)+items->count*sizeof(SfRow));
@@ -218,7 +219,7 @@ public:
             connect(slider,&QSlider::valueChanged,this,[this,token](int value) {
                 SfNotification event{info.id,info.controls,{}};
                 event.control.token=token; event.control.kind=SF_TRACKBAR; event.control.checked=value;
-                if (ioctl(0,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
+                if (ioctl(display_tty_fd,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
             });
             return slider;
         }
@@ -229,7 +230,7 @@ public:
                 if (index<0) return;
                 SfNotification event{info.id,info.controls,{}};
                 event.control.token=token; event.control.kind=SF_TAB; event.control.checked=index;
-                if (ioctl(0,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
+                if (ioctl(display_tty_fd,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
             });
             return tab;
         }
@@ -320,7 +321,7 @@ public:
             event.control.checked=checked;
             auto *check=qobject_cast<QCheckBox *>(button);
             if (check && check->checkState()==Qt::PartiallyChecked) event.control.checked=2;
-            if (ioctl(0,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
+            if (ioctl(display_tty_fd,SF_DISPLAY_NOTIFY,&event)<0) retry=true;
         });
         return button;
     }
@@ -410,7 +411,7 @@ void openFile(const SfWindow &w,const SfControl &c) {
                 event.control.checked=1;
             }
         }
-        if (ioctl(0,SF_DISPLAY_NOTIFY,&event)<0) send(w.id,0x10);
+        if (ioctl(display_tty_fd,SF_DISPLAY_NOTIFY,&event)<0) send(w.id,0x10);
     });
     picker->show();
 }
@@ -451,7 +452,7 @@ void dialog(const SfWindow &w,const SfControl &c) {
 
 void sync_windows() {
     SfWindow list[SF_WIN_COUNT];
-    int n=ioctl(0,SF_DISPLAY_LIST,list);
+    int n=ioctl(display_tty_fd,SF_DISPLAY_LIST,list);
     if (n<0) return;
     for (auto it=windows.begin();it!=windows.end();) {
         if (std::none_of(list,list+n,[&](const auto &w) { return w.id==it.key(); })) {
@@ -468,7 +469,7 @@ void sync_windows() {
         bool changed=w.controls && (!client || client->info.controls!=w.controls);
         if (changed) {
             SfChildren request{w.id,w.controls,uintptr_t(controls.data())};
-            if (ioctl(0,SF_DISPLAY_CHILDREN,&request)<0) { retry=true; continue; }
+            if (ioctl(display_tty_fd,SF_DISPLAY_CHILDREN,&request)<0) { retry=true; continue; }
             if (controls[0].kind==SF_DIALOG) { dialog(w,controls[0]); continue; }
             if (controls[0].kind==SF_FILE) { openFile(w,controls[0]); continue; }
         }
@@ -482,7 +483,7 @@ void sync_windows() {
         else if (w.revision!=client->info.revision) {
             QImage surface(w.w,w.h-SF_TITLE_HEIGHT,QImage::Format_RGB32);
             SfSurface request{w.id,w.revision,w.w,w.h-SF_TITLE_HEIGHT,uintptr_t(surface.bits())};
-            if (surface.isNull() || ioctl(0,SF_DISPLAY_SURFACE,&request)<0) { retry=true; continue; }
+            if (surface.isNull() || ioctl(display_tty_fd,SF_DISPLAY_SURFACE,&request)<0) { retry=true; continue; }
             client->pixels=surface;
         }
         client->info=w;
@@ -509,7 +510,7 @@ void run_display() {
     frame.stop();
     for (auto id:windows.keys()) send(id,0x10);
     SfWindow list[SF_WIN_COUNT];
-    for (int i=0;i<50 && ioctl(0,SF_DISPLAY_LIST,list)>0;i++) usleep(20000);
+    for (int i=0;i<50 && ioctl(display_tty_fd,SF_DISPLAY_LIST,list)>0;i++) usleep(20000);
     for (auto &w:windows) delete w.data();
     windows.clear();
 }

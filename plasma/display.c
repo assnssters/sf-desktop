@@ -34,6 +34,7 @@ static Display *d;
 static Damage damage;
 static int damage_event;
 static const void *pixels;
+int display_tty_fd=-1;
 
 /* Run the XTest/XDamage pump in Qt's dispatcher, including while a menu
  * or a file dialog is running a nested event loop. */
@@ -41,7 +42,7 @@ int display_frame(void) {
     static int redraw=1,buttons,changed=1;
     SfInput input;
     int dx=0,dy=0;
-    while (!stopping && ioctl(0,SF_DISPLAY_INPUT,&input)>0) {
+    while (!stopping && ioctl(display_tty_fd,SF_DISPLAY_INPUT,&input)>0) {
         if (input.type==SF_KEY) {
             if (input.code==1 && input.y && (input.mods&4)) { stopping=1; break; }
             unsigned key=keycode(input.code);
@@ -77,7 +78,7 @@ int display_frame(void) {
     XFlush(d);
     if (redraw) {
         XSync(d,False);
-        if (ioctl(0,SF_DISPLAY_FLIP,pixels)<0) { perror("sf-display: flip"); return 0; }
+        if (ioctl(display_tty_fd,SF_DISPLAY_FLIP,pixels)<0) { perror("sf-display: flip"); return 0; }
         redraw=0;
     }
     return 1;
@@ -108,12 +109,14 @@ int main(int argc,char **argv) {
     XSync(d,False);
     signal(SIGINT,stop);
     signal(SIGTERM,stop);
-    if (ioctl(0,SF_DISPLAY_OPEN,0) || ioctl(0,SF_DISPLAY_MODE,&mode) || ioctl(0,SF_DISPLAY_WIDGETS,0)) {
+    display_tty_fd=open("/dev/tty",O_RDWR|O_NOCTTY);
+    if (display_tty_fd<0 || ioctl(display_tty_fd,SF_DISPLAY_OPEN,0) ||
+        ioctl(display_tty_fd,SF_DISPLAY_MODE,&mode) || ioctl(display_tty_fd,SF_DISPLAY_WIDGETS,0)) {
         perror("sf-display: mode"); return 1;
     }
     fprintf(stderr,"[sf-display] X11 %ux%u\n",mode.width,mode.height);
     run_display();
-    ioctl(0,SF_DISPLAY_CLOSE,0);
+    if (display_tty_fd>=0) { ioctl(display_tty_fd,SF_DISPLAY_CLOSE,0); close(display_tty_fd); }
     XCloseDisplay(d);
     return 0;
 }

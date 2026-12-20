@@ -161,8 +161,40 @@ for item in ('usr/share/X11/xkb', 'usr/share/X11/locale', 'usr/share/X11/rgb.txt
     if src.exists():
         copy(src, root / item)
 
+# gdk-pixbuf in this distro loads images through glycin, which runs the
+# loaders below as separate processes. Without them every PNG icon fails.
+for item in ('usr/libexec/glycin-loaders', 'usr/share/glycin-loaders'):
+    src = Path('/') / item
+    if not src.exists():
+        continue
+    copy(src, root / item)
+    for binary in (root / item).rglob('*'):
+        if binary.is_file() and binary.read_bytes()[:4] == b'\x7fELF':
+            dependencies(binary)
+            subprocess.run(['patchelf', '--set-interpreter', '/opt/xfce/lib/ld-linux-x86-64.so.2',
+                            '--force-rpath', '--set-rpath', '/opt/xfce/lib', binary], check=True)
+
+# glycin sandboxes its loaders with bubblewrap, and the guest kernel cannot
+# create the namespaces it needs. glycin falls back to loading without a
+# sandbox when bwrap reports this, so shadow it ahead of the real binary.
+bwrap = root / 'usr/local/bin/bwrap'
+bwrap.parent.mkdir(parents=True, exist_ok=True)
+bwrap.write_text('#!/bin/sh\n'
+                 'echo "bwrap: No permissions to create a new namespace, likely because the kernel does not allow non-privileged user namespaces." >&2\n'
+                 'exit 1\n')
+bwrap.chmod(0o755)
+# The XFCE session puts /opt/xfce/bin first on PATH, so the same stub must
+# shadow a real bwrap there as well.
+copy(bwrap, prefix / 'bin/bwrap')
+(prefix / 'bin/bwrap').chmod(0o755)
+
 (root / 'var/lib/xkb').mkdir(parents=True, exist_ok=True)
 (root / 'var/cache/fontconfig').mkdir(parents=True, exist_ok=True)
+# fontconfig writes a cache into every configured cachedir and only prints
+# "write cache: No such file or directory" when one is missing, so create the
+# per-user ones for the root account up front.
+(root / 'root/.cache/fontconfig').mkdir(parents=True, exist_ok=True)
+(root / 'root/.fontconfig').mkdir(parents=True, exist_ok=True)
 (root / 'usr/local/bin').mkdir(parents=True, exist_ok=True)
 session = root / 'usr/local/bin/xstart'
 copy(Path(__file__).with_name('xstart'), session)
@@ -187,6 +219,14 @@ for item in Path('/usr/share/applications').glob('*.desktop'):
 login = root / 'usr/local/bin/sf-login'
 login.write_text('#!/bin/sh\nexec /usr/local/bin/xstart --login "$@"\n')
 login.chmod(0o755)
+
+# Xfconf refuses to start without a machine id ("Cannot spawn a message bus
+# without a machine-id"), which leaves the panel settings dead.
+machine_id = 'b2f8a4c6d0e14f7a9c3d5e6f708192a4'
+for item in ('etc/machine-id', 'var/lib/dbus/machine-id'):
+    path = root / item
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(machine_id + '\n')
 
 # Prefer existing distro files, so shared GTK/X11 resources stay on the SFOS volume.
 print(f'Staged XFCE4 runtime at {root}')

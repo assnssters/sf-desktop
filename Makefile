@@ -18,9 +18,17 @@ run:
 
 PLASMA_BUILD ?= build/plasma
 PLASMA_DIST ?= $(PLASMA_BUILD)/dist
+XFCE_BUILD ?= build/xfce
+XFCE_DIST ?= $(XFCE_BUILD)/dist
 UPSTREAM ?= $(abspath upstream)
 JOBS ?= 4
-.PHONY: plasma plasma-sources
+.PHONY: xfce xfce-sources plasma plasma-sources
+
+xfce:
+	@rm -rf "$(XFCE_DIST)/overlay"
+	@mkdir -p "$(XFCE_DIST)"
+	python3 xfce/stage.py "$(XFCE_DIST)" "$(XFCE_DIST)/overlay"
+
 plasma-sources:
 	git submodule update --init --depth 1 --jobs 2 -- upstream/plasma-desktop upstream/plasma-workspace
 plasma:
