@@ -2,7 +2,19 @@
 
 **English** · [Tiếng Việt](README.vi.md) · [SF Kernel](https://github.com/assnssters/sf-kernel)
 
-SF Desktop builds **KDE Plasma 6.6.7** for SFOS from [pinned KDE sources](docs/upstream.md). Plasma supplies the panel, Kickoff, task manager and clock. KWin manages Linux X11 and SF Win32 windows.
+SF Desktop provides the desktop sessions for SFOS: **KDE Plasma 6.6.7** built from [pinned KDE sources](docs/upstream.md), **XFCE4** staged from the distribution, and the small native X11/Wayland session. Plasma supplies the panel, Kickoff, task manager and clock. KWin manages Linux X11 and SF Win32 windows.
+
+## XFCE
+
+The x86-64 SFOS image uses XFCE by default. Install the host packages, then build and boot the desktop from the SF Kernel checkout.
+
+```sh
+xargs sudo apt-get install -y --no-install-recommends < user/sf-desktop/xfce/ubuntu-26.04.txt
+make -j4 xfce-image SFOS_FS=/path/to/sfos.ext4.gz
+make xfce-gui
+```
+
+Type `xstart` at `sfos#`. The login window runs the session on tty1; other consoles start XFCE directly. Open **Terminal** from the panel, or use the application menu. **Alt+Esc** returns to Bash and `exit` on tty1 shuts down SFOS. The first build stages XFCE under `/opt/xfce` in `state/xfce/rootfs.ext4` and later boots reuse it. `xstart --resolution WxH` selects a size from 800×600 to 1920×1080.
 
 ## KDE Plasma
 
@@ -26,7 +38,7 @@ make -j6
 make -j6 run
 ```
 
-`KERNEL=/path/to/sf-kernel` overrides the sibling checkout. At `sf#`, enter `xstart` to open Clock, Memory and Files. Use `xstart --empty` for just the desktop or `xstart terminal` for a Bash window. On a Plasma image, start the native session with `/.sfgui/xstart` at the text console.
+`KERNEL=/path/to/sf-kernel` overrides the sibling checkout. At `sf#`, enter `xstart` to open Clock, Memory and Files. Use `xstart --empty` for just the desktop or `xstart terminal` for a Bash window. On a Plasma or XFCE image, start the native session with `/.sfgui/xstart` at the text console.
 
 | Action | Shortcut |
 | --- | --- |

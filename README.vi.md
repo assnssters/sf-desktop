@@ -1,8 +1,20 @@
 # SF Desktop
 
-[English](README.md) · **Tiếng Việt** · [SF Kernel](https://github.com/assnssters/sf-kernel)
+[English](README.md) · **Tiếng Việt** · [SF Kernel](https://github.com/assnssters/sf-kernel/blob/main/README.vi.md)
 
-SF Desktop biên dịch **KDE Plasma 6.6.7** cho SFOS từ [mã nguồn KDE đã ghim](docs/upstream.md). Plasma hiển thị panel, Kickoff, thanh tác vụ và đồng hồ. KWin quản lý cửa sổ X11 của Linux và Win32 của SF.
+SF Desktop cung cấp các phiên desktop cho SFOS: **KDE Plasma 6.6.7** biên dịch từ [mã nguồn KDE đã ghim](docs/upstream.md), **XFCE4** lấy từ bản phân phối và phiên native X11/Wayland gọn nhẹ. Plasma hiển thị panel, Kickoff, thanh tác vụ và đồng hồ. KWin quản lý cửa sổ X11 của Linux và Win32 của SF.
+
+## XFCE
+
+Ảnh SFOS x86-64 mặc định dùng XFCE. Cài các gói trên máy chủ rồi dựng và khởi động desktop từ thư mục SF Kernel.
+
+```sh
+xargs sudo apt-get install -y --no-install-recommends < user/sf-desktop/xfce/ubuntu-26.04.txt
+make -j4 xfce-image SFOS_FS=/path/to/sfos.ext4.gz
+make xfce-gui
+```
+
+Gõ `xstart` tại `sfos#`. Cửa sổ đăng nhập chạy phiên trên tty1; các console khác mở XFCE trực tiếp. Mở **Terminal** từ panel hoặc dùng menu ứng dụng. Nhấn **Alt+Esc** để về Bash và gõ `exit` trên tty1 để tắt máy. Lần dựng đầu stage XFCE vào `/opt/xfce` trong `state/xfce/rootfs.ext4`, các lần khởi động sau dùng lại ổ này. `xstart --resolution WxH` chọn kích thước từ 800×600 đến 1920×1080.
 
 ## KDE Plasma
 
@@ -26,7 +38,7 @@ make -j6
 make -j6 run
 ```
 
-Nếu mã nguồn kernel ở nơi khác, đặt `KERNEL=/đường/dẫn/sf-kernel`. Tại `sf#`, gõ `xstart` để mở Clock, Memory và Files. Dùng `xstart --empty` để chỉ hiện desktop hoặc `xstart terminal` để mở Bash. Trên ảnh Plasma, gõ `/.sfgui/xstart` tại console văn bản để mở phiên native.
+Nếu mã nguồn kernel ở nơi khác, đặt `KERNEL=/đường/dẫn/sf-kernel`. Tại `sf#`, gõ `xstart` để mở Clock, Memory và Files. Dùng `xstart --empty` để chỉ hiện desktop hoặc `xstart terminal` để mở Bash. Trên ảnh Plasma hoặc XFCE, gõ `/.sfgui/xstart` tại console văn bản để mở phiên native.
 
 | Thao tác | Phím tắt |
 | --- | --- |
