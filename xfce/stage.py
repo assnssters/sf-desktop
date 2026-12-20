@@ -122,6 +122,12 @@ for item in ('usr/lib/x86_64-linux-gnu/xfce4', 'usr/lib/x86_64-linux-gnu/Thunar'
                 # into system binaries and breaks fork()).
                 subprocess.run(['patchelf', '--set-interpreter', '/opt/xfce/lib/ld-linux-x86-64.so.2',
                                 '--force-rpath', '--set-rpath', '/opt/xfce/lib', binary], check=True)
+            else:
+                # dlopen()ed modules keep their own RUNPATH, which wins over the
+                # application's RPATH and points at host directories that do not
+                # exist on the target volume (e.g. gio modules need libgvfscommon).
+                subprocess.run(['patchelf', '--force-rpath', '--set-rpath', '/opt/xfce/lib', binary],
+                               check=True)
 
 xkbcomp = shutil.which('xkbcomp')
 if xkbcomp:
@@ -156,6 +162,7 @@ for item in ('usr/share/X11/xkb', 'usr/share/X11/locale', 'usr/share/X11/rgb.txt
         copy(src, root / item)
 
 (root / 'var/lib/xkb').mkdir(parents=True, exist_ok=True)
+(root / 'var/cache/fontconfig').mkdir(parents=True, exist_ok=True)
 (root / 'usr/local/bin').mkdir(parents=True, exist_ok=True)
 session = root / 'usr/local/bin/xstart'
 copy(Path(__file__).with_name('xstart'), session)
