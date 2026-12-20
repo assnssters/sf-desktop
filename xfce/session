@@ -1,0 +1,18 @@
+#!/bin/sh
+# Start the window manager, panel and desktop directly; the session manager's
+# save/restore handshake is not available in the lightweight guest runtime.
+export GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1
+export GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas
+export XFCE_PANEL_MIGRATE_DEFAULT=1
+mkdir -p "$HOME/.config/xfce4/panel" "$HOME/Desktop" "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
+if [ ! -f "$HOME/.config/xfce4/panel/default.xml" ]; then
+    cp /etc/xdg/xfce4/panel/default.xml "$HOME/.config/xfce4/panel/default.xml"
+fi
+cat > "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-panel" version="1.0"><property name="configver" type="int" value="2"/></channel>
+EOF
+xfwm4 --daemon >/tmp/sf-xfwm4.log 2>&1 &
+xfce4-panel >/tmp/sf-xfce4-panel.log 2>&1 &
+xfdesktop --disable-wm-check >/tmp/sf-xfdesktop.log 2>&1 &
+wait

@@ -1,0 +1,100 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -eu
+
+resolution=1280x800
+login=false
+if [ "${1-}" = --login ]; then login=true; shift; fi
+if [ "${1-}" = --resolution ]; then
+    resolution=${2-}
+    shift 2
+fi
+case "$resolution" in
+    *[!0-9x]*|*x*x*|x*|*x) exit 2 ;;
+    *x*) width=${resolution%x*} height=${resolution#*x} ;;
+    *) exit 2 ;;
+esac
+if [ "$width" -lt 800 ] || [ "$width" -gt 1920 ] || [ $((width%8)) != 0 ] ||
+   [ "$height" -lt 600 ] || [ "$height" -gt 1080 ]; then
+    echo 'xstart requires 800x600 to 1920x1080 with a width divisible by eight' >&2
+    exit 2
+fi
+if [ "$#" -gt 0 ]; then
+    echo 'Usage: xstart [--resolution WxH]' >&2
+    exit 2
+fi
+
+export DISPLAY=:0
+export SF_XFCE_SMOKE=${SF_XFCE_SMOKE:-0}
+export PATH=/opt/xfce/bin:/usr/local/bin:/usr/bin:/bin:$PATH
+# Do not export LD_LIBRARY_PATH: shell helpers and system tools would load the
+# bundled glibc with the guest's own loader, and fork() then crashes inside
+# _rtld_global. The XFCE binaries carry their interpreter and RPATH already.
+export XKB_CONFIG_ROOT=/usr/share/X11/xkb
+export XDG_RUNTIME_DIR=/tmp/sf-xfce
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_TYPE=x11
+export XDG_DATA_DIRS=/usr/local/share:/usr/share
+export XFCE_NO_SESSION=1
+export QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=gtk2
+export SF_DISPLAY=1 MALLOC_ARENA_MAX=1
+export GTK_THEME=Adwaita GDK_BACKEND=x11 NO_AT_BRIDGE=1
+export GSETTINGS_SCHEMA_DIR=/usr/share/glib-2.0/schemas
+export XDG_CONFIG_DIRS=/etc/xdg
+unset WAYLAND_DISPLAY
+
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_CACHE_HOME="$HOME/.cache"
+export XDG_DATA_HOME="$HOME/.local/share"
+export XFCONF_DISABLE=1
+mkdir -p "$HOME/Desktop" "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
+chmod 700 "$XDG_RUNTIME_DIR"
+if [ -e "$XDG_RUNTIME_DIR/session.active" ]; then
+    echo 'An XFCE session is already running' >&2
+    exit 1
+fi
+: > "$XDG_RUNTIME_DIR/session.active"
+
+children=
+cleanup() {
+    trap - EXIT HUP INT TERM
+    rm -f "$XDG_RUNTIME_DIR/session.active"
+    for pid in $children; do kill "$pid" 2>/dev/null || true; done
+    sleep 1
+    for pid in $children; do kill -KILL "$pid" 2>/dev/null || true; done
+    wait 2>/dev/null || true
+    rm -rf -- "$XDG_RUNTIME_DIR"
+    echo '[xfce] session ended'
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+echo "[xfce] Starting XFCE4 on $resolution. Alt+Esc returns to Bash."
+/opt/xfce/bin/Xvfb "$DISPLAY" -fbdir "$XDG_RUNTIME_DIR" -nolock -nolisten tcp -screen 0 "${resolution}x24" -dpi 96 -noreset -extension GLX -extension MIT-SHM &
+children="$! $children"
+
+ready=false
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    if xwininfo -root >/dev/null 2>&1; then
+        ready=true
+        break
+    fi
+    sleep 1
+done
+if ! "$ready"; then echo 'xstart: X11 failed to start' >&2; exit 1; fi
+
+if "$login"; then
+    /opt/xfce/bin/sf-login &
+else
+    /opt/xfce/bin/sf-xfce-session &
+fi
+session_pid=$!
+children="$session_pid $children"
+/opt/xfce/bin/sf-display "$XDG_RUNTIME_DIR/Xvfb_screen0" &
+bridge_pid=$!
+children="$bridge_pid $children"
+if [ "$SF_XFCE_SMOKE" = 1 ]; then
+    sleep 15
+    echo SF_XFCE_READY_FOR_CAPTURE
+fi
+while kill -0 "$session_pid" 2>/dev/null && kill -0 "$bridge_pid" 2>/dev/null; do sleep 1; done
