@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Stage XFCE4 runtime files onto an SFOS overlay."""
 import argparse
+import math
 import re
 import shutil
+import struct
 import subprocess
 import shlex
+import zlib
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -28,6 +31,102 @@ def copy(src, dest):
     else:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
+
+
+def wallpaper(path, width=1280, height=800):
+    """Draw the default desktop: a dark gradient with a blocky SFOS wordmark.
+
+    Only the standard library is used, so staging does not depend on an image
+    library being installed on the build host.
+    """
+    stops = ((0.0, (8, 16, 32)), (0.55, (18, 62, 84)), (1.0, (3, 6, 10)))
+
+    def gradient(y):
+        t = y / (height - 1)
+        for i in range(len(stops) - 1):
+            a, ca = stops[i]
+            b, cb = stops[i + 1]
+            if a <= t <= b:
+                u = (t - a) / (b - a)
+                return tuple(ca[k] + (cb[k] - ca[k]) * u for k in range(3))
+        return stops[-1][1]
+
+    rows = [bytearray(b'\x00' + bytes(tuple(int(c) for c in gradient(y))) * width)
+            for y in range(height)]
+    cx, cy = width / 2, height / 2
+    # Soft glow behind the wordmark.
+    for y in range(max(0, int(cy) - 380), min(height, int(cy) + 380)):
+        dy = y - cy
+        row = rows[y]
+        for x in range(width):
+            dx = x - cx
+            g = math.exp(-(dx * dx + dy * dy) / (330.0 * 330.0)) * 0.45
+            if g < 0.01:
+                continue
+            o = 1 + x * 3
+            for k, base in enumerate((34, 120, 150)):
+                row[o + k] = min(255, int(row[o + k] + (base - row[o + k]) * g))
+
+    letter_width, gap, cap, thickness = 110, 30, 150, 26
+    letters = {
+        'S': [((0, 0), (letter_width, 0)), ((0, 0), (0, cap / 2)),
+              ((0, cap / 2), (letter_width, cap / 2)),
+              ((letter_width, cap / 2), (letter_width, cap)), ((0, cap), (letter_width, cap))],
+        'F': [((0, 0), (0, cap)), ((0, 0), (letter_width, 0)),
+              ((0, cap / 2), (letter_width * 0.82, cap / 2))],
+        'O': [((0, 0), (letter_width, 0)), ((letter_width, 0), (letter_width, cap)),
+              ((letter_width, cap), (0, cap)), ((0, cap), (0, 0))],
+    }
+    word = 'SFOS'
+    total = len(word) * letter_width + (len(word) - 1) * gap
+    left, top = (width - total) / 2, cy - cap / 2
+    segments = []
+    for i, ch in enumerate(word):
+        ox = left + i * (letter_width + gap)
+        for (ax, ay), (bx, by) in letters[ch]:
+            segments.append((ox + ax, top + ay, ox + bx, top + by))
+
+    def distance(px, py, ax, ay, bx, by):
+        vx, vy = bx - ax, by - ay
+        wx, wy = px - ax, py - ay
+        length2 = vx * vx + vy * vy
+        t = 0 if length2 == 0 else max(0.0, min(1.0, (wx * vx + wy * vy) / length2))
+        return math.hypot(wx - t * vx, wy - t * vy)
+
+    def stamp(color, alpha, dx=0, dy=0):
+        half = thickness / 2
+        for y in range(int(top) - 30 + dy, int(top + cap) + 30 + dy):
+            if not 0 <= y < height:
+                continue
+            row = rows[y]
+            for x in range(int(left) - 30 + dx, int(left + total) + 30 + dx):
+                if not 0 <= x < width:
+                    continue
+                d = min(distance(x, y, ax + dx, ay + dy, bx + dx, by + dy)
+                        for ax, ay, bx, by in segments)
+                coverage = max(0.0, min(1.0, half + 0.5 - d)) * alpha
+                if coverage <= 0:
+                    continue
+                o = 1 + x * 3
+                for k in range(3):
+                    row[o + k] = int(row[o + k] + (color[k] - row[o + k]) * coverage)
+
+    stamp((0, 0, 0), 0.45, dx=4, dy=5)
+    stamp((234, 245, 250), 1.0)
+    for y in range(int(top + cap) + 34, int(top + cap) + 37):
+        for x in range(int(width / 2) - 180, int(width / 2) + 180):
+            o = 1 + x * 3
+            rows[y][o:o + 3] = bytes((70, 170, 210))
+
+    def chunk(tag, data):
+        return (struct.pack('>I', len(data)) + tag + data +
+                struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b'\x89PNG\r\n\x1a\n' +
+                     chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) +
+                     chunk(b'IDAT', zlib.compress(b''.join(rows), 9)) +
+                     chunk(b'IEND', b''))
 
 
 def dependencies(binary):
@@ -195,6 +294,49 @@ copy(bwrap, prefix / 'bin/bwrap')
 # per-user ones for the root account up front.
 (root / 'root/.cache/fontconfig').mkdir(parents=True, exist_ok=True)
 (root / 'root/.fontconfig').mkdir(parents=True, exist_ok=True)
+
+# Default desktop backdrop. xfdesktop looks for the Xubuntu wallpaper that
+# ships with xfdesktop4-data and falls back to a black root window when it is
+# missing, so the SFOS image carries its own image and a matching xfconf file.
+wallpaper_path = root / 'usr/share/backgrounds/sfos-bg.png'
+wallpaper(wallpaper_path)
+desktop_image = '/usr/share/backgrounds/sfos-bg.png'
+monitors = ('monitor0', 'monitorscreen', 'monitorVirtual-1')
+backdrop = ''.join(
+    f'''      <property name="{monitor}" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="last-image" type="string" value="{desktop_image}"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="color-style" type="int" value="0"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.031"/>
+            <value type="double" value="0.063"/>
+            <value type="double" value="0.125"/>
+            <value type="double" value="1.000"/>
+          </property>
+        </property>
+      </property>
+'''
+    for monitor in monitors)
+desktop_config = root / 'etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml'
+desktop_config.parent.mkdir(parents=True, exist_ok=True)
+desktop_config.write_text(f'''<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-desktop" version="1.0">
+  <property name="backdrop" type="empty">
+    <property name="screen0" type="empty">
+{backdrop}    </property>
+  </property>
+  <property name="desktop-icons" type="empty">
+    <property name="style" type="int" value="2"/>
+    <property name="file-icons" type="empty">
+      <property name="show-home" type="bool" value="true"/>
+      <property name="show-filesystem" type="bool" value="true"/>
+      <property name="show-trash" type="bool" value="true"/>
+    </property>
+  </property>
+</channel>
+''')
+
 (root / 'usr/local/bin').mkdir(parents=True, exist_ok=True)
 session = root / 'usr/local/bin/xstart'
 copy(Path(__file__).with_name('xstart'), session)
